@@ -1,0 +1,26 @@
+{
+  "name": "pedidos-ya",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma de entregas a domicilio (clientes, comercios y repartidores)",
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "mobile-app",
+    "web-admin"
+  ],
+  "scripts": {
+    "dev:mobile": "npm run start --workspace mobile-app",
+    "dev:web": "npm run dev --workspace web-admin",
+    "db:start": "npm run db:start --workspace backend",
+    "db:stop": "npm run db:stop --workspace backend",
+    "db:reset": "npm run db:reset --workspace backend",
+    "db:push": "npm run db:push --workspace backend",
+    "db:types": "npm run db:types --workspace backend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

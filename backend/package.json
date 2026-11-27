@@ -1,0 +1,23 @@
+{
+  "name": "backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Esquema, migraciones y lógica de negocio en Supabase/PostgreSQL",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:push": "supabase db push",
+    "db:diff": "supabase db diff",
+    "db:types": "supabase gen types typescript --local > src/types/database.generated.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"(backend) lint pendiente: usa sqlfluff si se agrega\""
+  },
+  "dependencies": {
+    "@pedidos-ya/shared": "*"
+  },
+  "devDependencies": {
+    "supabase": "^3.4.0",
+    "typescript": "~6.0.3"
+  }
+}

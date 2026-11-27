@@ -1,0 +1,22 @@
+{
+  "name": "@pedidos-ya/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipos, constantes y reglas de dominio compartidas",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

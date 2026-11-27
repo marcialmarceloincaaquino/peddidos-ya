@@ -1,0 +1,44 @@
+# Dependencias
+node_modules/
+.pnp
+.pnp.js
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Builds
+dist/
+build/
+.next/
+out/
+expo-env.d.ts
+
+# Expo
+.expo/
+.web-build/
+mobile-app/.expo/
+mobile-app/dist-web/
+mobile-app/ios/
+mobile-app/android/
+*.tsbuildinfo
+
+# Supabase (local)
+backend/supabase/.branches/
+backend/supabase/.temp/
+backend/.temp/
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.pem
