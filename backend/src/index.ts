@@ -5,8 +5,6 @@ import { pool } from './db/pool';
 export const app = createApp();
 
 export default app;
-// Vercel (@vercel/node) espera el handler como export CommonJS.
-module.exports = app;
 
 if (!process.env.VERCEL) {
   const server = app.listen(env.PORT, () => {
