@@ -22,6 +22,10 @@ export function createApp(): express.Express {
   );
   app.use(express.json({ limit: '1mb' }));
 
+  app.get('/', (_req, res) => {
+    res.json({ status: 'ok', message: 'API Pedidos Llallagua activa' });
+  });
+
   app.get(
     '/api/health',
     asyncHandler(async (_req, res) => {
