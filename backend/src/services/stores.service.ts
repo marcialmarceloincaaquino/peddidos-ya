@@ -4,7 +4,7 @@ import type {
   StoreSummary,
 } from '@pedidos-ya/shared';
 
-import { query } from '../db/pool.js';
+import { query } from '../db/pool';
 
 const STORE_SELECT = `
   select

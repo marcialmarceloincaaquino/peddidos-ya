@@ -1,16 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { badRequest, notFound } from '../http/errors.js';
-import { parseBody, parseQuery } from '../http/validate.js';
+import { asyncHandler } from '../http/async-handler';
+import { badRequest, notFound } from '../http/errors';
+import { parseBody, parseQuery } from '../http/validate';
 import {
   findStoreById,
   listStoreProducts,
   listStores,
   updateStore,
   updateStoreQr,
-} from '../services/stores.service.js';
+} from '../services/stores.service';
 
 const storeIdSchema = z.string().uuid('El id del comercio debe ser un UUID.');
 

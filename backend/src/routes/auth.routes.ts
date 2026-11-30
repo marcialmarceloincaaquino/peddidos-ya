@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { unauthorized } from '../http/errors.js';
-import { parseBody } from '../http/validate.js';
-import { authenticate } from '../services/auth.service.js';
+import { asyncHandler } from '../http/async-handler';
+import { unauthorized } from '../http/errors';
+import { parseBody } from '../http/validate';
+import { authenticate } from '../services/auth.service';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Email inválido.'),

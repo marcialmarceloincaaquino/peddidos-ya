@@ -7,9 +7,9 @@ import type {
   OrderStatus,
 } from '@pedidos-ya/shared';
 
-import { pool, query } from '../db/pool.js';
-import { badRequest, conflict, notFound } from '../http/errors.js';
-import { roundMoney } from '../utils/money.js';
+import { pool, query } from '../db/pool';
+import { badRequest, conflict, notFound } from '../http/errors';
+import { roundMoney } from '../utils/money';
 
 interface OrderListFilters {
   status?: OrderStatus[];

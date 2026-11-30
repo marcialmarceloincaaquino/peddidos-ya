@@ -1,6 +1,6 @@
 import type { ApiUser } from '@pedidos-ya/shared';
 
-import { query } from '../db/pool.js';
+import { query } from '../db/pool';
 
 export async function findUserById(userId: string): Promise<ApiUser | null> {
   const result = await query<ApiUser>(

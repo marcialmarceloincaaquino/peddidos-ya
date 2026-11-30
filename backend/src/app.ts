@@ -1,16 +1,16 @@
 import cors from 'cors';
 import express from 'express';
 
-import { env } from './config/env.js';
-import { query } from './db/pool.js';
-import { asyncHandler } from './http/async-handler.js';
-import { errorHandler, notFoundHandler } from './http/errors.js';
-import { authRouter } from './routes/auth.routes.js';
-import { driversRouter } from './routes/drivers.routes.js';
-import { ordersRouter } from './routes/orders.routes.js';
-import { productsRouter } from './routes/products.routes.js';
-import { storesRouter } from './routes/stores.routes.js';
-import { usersRouter } from './routes/users.routes.js';
+import { env } from './config/env';
+import { query } from './db/pool';
+import { asyncHandler } from './http/async-handler';
+import { errorHandler, notFoundHandler } from './http/errors';
+import { authRouter } from './routes/auth.routes';
+import { driversRouter } from './routes/drivers.routes';
+import { ordersRouter } from './routes/orders.routes';
+import { productsRouter } from './routes/products.routes';
+import { storesRouter } from './routes/stores.routes';
+import { usersRouter } from './routes/users.routes';
 
 export function createApp(): express.Express {
   const app = express();

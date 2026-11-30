@@ -3,16 +3,16 @@ import type { OrderStatus } from '@pedidos-ya/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { badRequest, notFound } from '../http/errors.js';
-import { parseBody, parseQuery } from '../http/validate.js';
+import { asyncHandler } from '../http/async-handler';
+import { badRequest, notFound } from '../http/errors';
+import { parseBody, parseQuery } from '../http/validate';
 import {
   attachPaymentProof,
   createOrder,
   findOrderById,
   listOrders,
   updateOrderStatus,
-} from '../services/orders.service.js';
+} from '../services/orders.service';
 
 const uuid = z.string().uuid();
 

@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { badRequest, notFound } from '../http/errors.js';
-import { findUserById } from '../services/users.service.js';
+import { asyncHandler } from '../http/async-handler';
+import { badRequest, notFound } from '../http/errors';
+import { findUserById } from '../services/users.service';
 
 export const usersRouter = Router();
 

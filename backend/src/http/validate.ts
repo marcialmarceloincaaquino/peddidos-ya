@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import { badRequest } from './errors.js';
+import { badRequest } from './errors';
 
 export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const result = schema.safeParse(body);

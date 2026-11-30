@@ -1,6 +1,6 @@
 import type { ApiDriverSummary } from '@pedidos-ya/shared';
 
-import { query } from '../db/pool.js';
+import { query } from '../db/pool';
 
 interface DriverSummaryRow extends Omit<ApiDriverSummary, 'updated_at'> {
   updated_at: Date | null;

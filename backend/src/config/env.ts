@@ -1,10 +1,11 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
+// En CommonJS compilado (`dist/config`) y en TS (`src/config`) la profundidad
+// hasta la raíz del monorepo es la misma: config -> src|dist -> backend -> raíz.
+const currentDir = __dirname;
 
 // backend/src/config -> backend/src -> backend -> raíz del monorepo
 const repoRoot = path.resolve(currentDir, '../../..');

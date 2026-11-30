@@ -4,7 +4,7 @@ import type {
   StoreProduct,
 } from '@pedidos-ya/shared';
 
-import { query } from '../db/pool.js';
+import { query } from '../db/pool';
 
 const PRODUCT_SELECT = `
   select id, store_id, name, description, price::float8 as price, image_url, is_available

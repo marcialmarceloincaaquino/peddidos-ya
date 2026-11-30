@@ -1,4 +1,4 @@
-import { query } from '../db/pool.js';
+import { query } from '../db/pool';
 import type { ApiUser } from '@pedidos-ya/shared';
 
 interface UserRow {

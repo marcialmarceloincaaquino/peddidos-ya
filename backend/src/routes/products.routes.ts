@@ -1,17 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { badRequest, notFound } from '../http/errors.js';
-import { parseBody, parseQuery } from '../http/validate.js';
+import { asyncHandler } from '../http/async-handler';
+import { badRequest, notFound } from '../http/errors';
+import { parseBody, parseQuery } from '../http/validate';
 import {
   createProduct,
   deleteProduct,
   findProductById,
   listProducts,
   updateProduct,
-} from '../services/products.service.js';
-import { findStoreById } from '../services/stores.service.js';
+} from '../services/products.service';
+import { findStoreById } from '../services/stores.service';
 
 const productIdSchema = z.string().uuid('El id del producto debe ser un UUID.');
 

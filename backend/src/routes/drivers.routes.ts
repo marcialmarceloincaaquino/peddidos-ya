@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
-import { asyncHandler } from '../http/async-handler.js';
-import { badRequest, notFound } from '../http/errors.js';
-import { findDriverLocation, listDrivers } from '../services/drivers.service.js';
+import { asyncHandler } from '../http/async-handler';
+import { badRequest, notFound } from '../http/errors';
+import { findDriverLocation, listDrivers } from '../services/drivers.service';
 
 export const driversRouter = Router();
 
