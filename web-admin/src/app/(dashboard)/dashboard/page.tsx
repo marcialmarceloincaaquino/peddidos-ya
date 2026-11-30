@@ -1,72 +1,53 @@
-import {
-  formatMoney,
-  type OrderStatus,
-} from "@pedidos-ya/shared";
+import { formatMoney, type ApiOrder, type OrderStatus } from "@pedidos-ya/shared";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { requireStaff, type StaffContext } from "@/lib/auth/staff";
+import { api, buildQuery, errorMessage } from "@/lib/api";
+import { requireStaff } from "@/lib/auth/staff";
 
-type RecentOrder = {
-  id: string;
-  code: string;
-  status: OrderStatus;
-  total: number;
-  created_at: string;
-  merchant: { name: string } | null;
-};
-
-async function countByStatuses(
-  ctx: StaffContext,
-  statuses: OrderStatus[],
-  since?: Date,
-): Promise<number> {
-  let query = ctx.supabase
-    .from("orders")
-    .select("id", { count: "exact", head: true })
-    .in("status", statuses);
-
-  if (ctx.merchantId) query = query.eq("merchant_id", ctx.merchantId);
-  if (since) query = query.gte("created_at", since.toISOString());
-
-  const { count } = await query;
-  return count ?? 0;
-}
+const ACTIVE_STATUSES: readonly OrderStatus[] = [
+  "aceptado",
+  "listo_para_recoger",
+  "en_camino",
+];
 
 export default async function DashboardPage() {
   const ctx = await requireStaff();
 
+  let orders: ApiOrder[] = [];
+  let loadError: string | null = null;
+
+  try {
+    if (ctx.isAdmin || ctx.merchantId) {
+      orders = await api.get<ApiOrder[]>(
+        `/api/orders${buildQuery({
+          store_id: ctx.merchantId ?? undefined,
+          limit: 200,
+        })}`,
+      );
+    }
+  } catch (error) {
+    loadError = errorMessage(error);
+  }
+
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
 
-  const [pending, active, deliveredToday] = await Promise.all([
-    countByStatuses(ctx, ["pendiente"]),
-    countByStatuses(ctx, ["aceptado", "listo_para_recoger", "en_camino"]),
-    countByStatuses(ctx, ["entregado"], startOfDay),
-  ]);
+  const pending = orders.filter((order) => order.status === "pendiente").length;
+  const active = orders.filter((order) => ACTIVE_STATUSES.includes(order.status)).length;
 
-  let revenueQuery = ctx.supabase
-    .from("orders")
-    .select("total")
-    .eq("status", "entregado")
-    .gte("created_at", startOfDay.toISOString());
-
-  if (ctx.merchantId) revenueQuery = revenueQuery.eq("merchant_id", ctx.merchantId);
-
-  const { data: revenueRows } = await revenueQuery.returns<{ total: number }[]>();
-  const revenueToday = (revenueRows ?? []).reduce((sum, row) => sum + Number(row.total), 0);
-
-  let recentQuery = ctx.supabase
-    .from("orders")
-    .select("id, code, status, total, created_at, merchant:merchants(name)")
-    .order("created_at", { ascending: false })
-    .limit(6);
-
-  if (ctx.merchantId) recentQuery = recentQuery.eq("merchant_id", ctx.merchantId);
-
-  const { data: recent } = await recentQuery.returns<RecentOrder[]>();
+  const deliveredTodayOrders = orders.filter(
+    (order) =>
+      order.status === "entregado" && new Date(order.created_at) >= startOfDay,
+  );
+  const deliveredToday = deliveredTodayOrders.length;
+  const revenueToday = deliveredTodayOrders.reduce(
+    (sum, order) => sum + Number(order.total),
+    0,
+  );
+  const recent = orders.slice(0, 6);
 
   return (
     <div>
@@ -78,6 +59,12 @@ export default async function DashboardPage() {
             : "Estado de tu comercio y pedidos recientes."
         }
       />
+
+      {loadError ? (
+        <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {loadError}
+        </p>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Pendientes" value={pending} hint="Esperando confirmación" />
@@ -95,7 +82,7 @@ export default async function DashboardPage() {
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white">
-          {(recent ?? []).length === 0 ? (
+          {recent.length === 0 ? (
             <p className="p-6 text-sm text-neutral-500">Todavía no hay pedidos.</p>
           ) : (
             <table className="w-full text-left text-sm">
@@ -108,14 +95,14 @@ export default async function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
-                {(recent ?? []).map((order) => (
+                {recent.map((order) => (
                   <tr key={order.id} className="hover:bg-neutral-50">
                     <td className="px-4 py-3">
                       <Link href={`/orders/${order.id}`} className="font-medium text-brand-700">
-                        #{order.code}
+                        #{order.id.slice(0, 8).toUpperCase()}
                       </Link>
                     </td>
-                    <td className="px-4 py-3 text-neutral-600">{order.merchant?.name ?? "—"}</td>
+                    <td className="px-4 py-3 text-neutral-600">{order.store_name ?? "—"}</td>
                     <td className="hidden px-4 py-3 sm:table-cell">
                       <StatusBadge status={order.status} />
                     </td>
@@ -149,7 +136,7 @@ export default async function DashboardPage() {
           </p>
           <p className="mt-1 text-sm text-neutral-500">
             {ctx.isAdmin
-              ? "Verificá cuentas y revisá su disponibilidad."
+              ? "Revisá las cuentas y su disponibilidad."
               : "Editá precios, disponibilidad y fotos de tus productos."}
           </p>
         </Link>

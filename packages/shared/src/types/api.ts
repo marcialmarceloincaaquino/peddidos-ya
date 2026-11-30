@@ -39,6 +39,8 @@ export interface CreateOrderInput {
   cashReceived?: number | null;
   addressLine: string;
   addressReference?: string | null;
+  /** Zona/barrio de Llallagua (id de LALLAGUA_ZONES). */
+  deliveryZone?: string | null;
   latitude: number;
   longitude: number;
   notes?: string | null;

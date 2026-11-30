@@ -10,7 +10,7 @@ export default function NotSupportedScreen() {
 
   const onSignOut = async () => {
     await signOut();
-    router.replace('/login');
+    router.replace('/role-select');
   };
 
   return (

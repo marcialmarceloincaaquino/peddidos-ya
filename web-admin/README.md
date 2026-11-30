@@ -7,22 +7,26 @@ Panel web para **comercios** (pedidos, productos y configuración) y
 
 - Next.js 16 (App Router, Turbopack)
 - React 19 + Tailwind CSS 4
-- `@supabase/ssr` (sesión por cookies) + RLS de PostgreSQL
+- API REST propia en Express + PostgreSQL/PostGIS (`/backend`)
+- Sesión por cookie httpOnly gestionada con Server Actions
 
-> Next 16 renombró `middleware.ts` a **`proxy.ts`**. La sesión se refresca en
-> `src/proxy.ts`.
+> Next 16 renombró `middleware.ts` a **`proxy.ts`**. El guard optimista de rutas
+> vive en `src/proxy.ts`.
 
 ## Configuración
 
 ```bash
 copy .env.example .env.local
-# completar NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY
+# NEXT_PUBLIC_API_URL=http://localhost:4000
 npm install
 npm run dev
 ```
 
-Abrí http://localhost:3000 e ingresá con `comercio@pedidosya.local` /
-`admin@pedidosya.local` (contraseña `Demo1234!`).
+El panel web corre en http://localhost:3000 y el backend en
+http://localhost:4000 (`npm run dev:backend` en la raíz del monorepo).
+
+Ingresá con `comercio@demo.local` / `demo1234` (ver
+`backend/database/seed.sql`).
 
 ## Estructura
 
@@ -32,27 +36,26 @@ src/
 │   ├── (dashboard)/
 │   │   ├── dashboard/       métricas
 │   │   ├── orders/          lista + detalle + acciones de estado
-│   │   ├── products/        CRUD de productos y categorías
-│   │   ├── settings/        datos y radio de entrega del comercio
-│   │   ├── drivers/         (admin) verificación de repartidores
-│   │   └── merchants/       (admin) estado de comercios
+│   │   ├── products/        CRUD de productos
+│   │   ├── settings/        datos, envío y QR del comercio
+│   │   ├── drivers/         (admin) repartidores
+│   │   └── merchants/       (admin) comercios
 │   ├── login/               autenticación (Server Actions)
 │   └── no-access/           cuentas sin permisos
 ├── components/              UI, tablas, formularios
+├── lib/api.ts               cliente fetch al backend Express
 ├── lib/auth/staff.ts        guard de rol comercio/admin
-├── lib/supabase/            clientes SSR/browser
-└── proxy.ts                 refresco de sesión + rutas protegidas
+└── proxy.ts                 protección de rutas
 ```
 
 ## Seguridad
 
-- La sesión viaja en cookies httpOnly gestionadas por `@supabase/ssr`.
-- Cada Server Action vuelve a validar el rol (`requireStaff`).
-- Las operaciones sensibles (aceptar, marcar listo, cancelar, confirmar pago)
-  llaman a RPC con `security definer`; RLS y los triggers de PostgreSQL son la
-  última línea de defensa.
-- `SUPABASE_SERVICE_ROLE_KEY` no se usa en el cliente. Si necesitás generar
-  URLs firmadas de comprobantes QR, hacelo en un Route Handler del servidor.
+- La cookie `pedidosya_staff` es httpOnly y se escribe solo en Server Actions.
+- Cada Server Action valida el rol con `requireStaff`.
+- El backend Express es la única fuente de datos: pedidos, productos, comercios
+  y QR se consultan/actualizan por REST.
+- El backend todavía no emite JWT; la cookie guarda el usuario de desarrollo.
+  Para producción conviene firmar la cookie o migrar a tokens.
 
 ## Comandos
 

@@ -1,20 +1,23 @@
-import {
-  MAX_PRODUCT_QUANTITY,
-  roundMoney,
-  type CartLine,
-  type ProductRow,
-} from '@pedidos-ya/shared';
+import { MAX_PRODUCT_QUANTITY, roundMoney, type StoreProduct } from '@pedidos-ya/shared';
 import { create } from 'zustand';
+
+export interface CartLine {
+  product: StoreProduct;
+  quantity: number;
+}
 
 interface CartMerchant {
   id: string;
   name: string;
+  delivery_fee: number;
+  latitude: number;
+  longitude: number;
 }
 
 interface CartState {
   merchant: CartMerchant | null;
   items: CartLine[];
-  addItem: (product: ProductRow, merchant: CartMerchant) => void;
+  addItem: (product: StoreProduct, merchant: CartMerchant) => void;
   increment: (productId: string) => void;
   decrement: (productId: string) => void;
   remove: (productId: string) => void;

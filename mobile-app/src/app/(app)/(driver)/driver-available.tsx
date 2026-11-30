@@ -1,174 +1,178 @@
-import type { AvailableOrder, DriverProfileRow } from '@pedidos-ya/shared';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
+import {
+  ORDER_STATUS_LABELS,
+  ORDER_STATUS_TONE,
+  PAYMENT_METHOD_LABELS,
+  findLallaguaZone,
+  formatMoney,
+  type ApiOrder,
+} from '@pedidos-ya/shared';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 
-import { AvailableOrderCard } from '@/components/driver/AvailableOrderCard';
+import { OrderMap, type MapPoint } from '@/components/maps/OrderMap';
+import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
-import { useAvailableOrders } from '@/hooks/useAvailableOrders';
-import { useLocation } from '@/hooks/useLocation';
-import {
-  acceptOrder,
-  fetchDriverProfile,
-  setDriverAvailability as updateDriverAvailability,
-} from '@/services/drivers';
+import { fetchOrders, updateOrderStatus } from '@/services/api/orders';
 import { useAuthStore } from '@/stores/authStore';
 
 export default function DriverAvailableScreen() {
   const profile = useAuthStore((state) => state.profile);
-  const { coords, error: locationError } = useLocation({ watch: true });
-  const { orders, loading, error, refresh } = useAvailableOrders(coords);
 
-  const [driver, setDriver] = useState<DriverProfileRow | null>(null);
-  const [available, setAvailable] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
 
-  const loadDriver = useCallback(async () => {
+  const refresh = useCallback(async () => {
     if (!profile) return;
     try {
-      const data = await fetchDriverProfile(profile.id);
-      setDriver(data);
-      setAvailable(data?.is_available ?? false);
-    } catch (cause) {
-      setActionError(
-        cause instanceof Error ? cause.message : 'No se pudo cargar tu perfil de repartidor.',
+      const data = await fetchOrders({ status: ['listo_para_recoger', 'en_camino'] });
+      const visible = data.filter(
+        (order) => order.status === 'listo_para_recoger' || order.driver_id === profile.id,
       );
+      setOrders(visible);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudieron cargar los pedidos.');
+    } finally {
+      setLoading(false);
     }
   }, [profile]);
 
-  useEffect(() => {
-    void loadDriver();
-  }, [loadDriver]);
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+      const interval = setInterval(() => {
+        void refresh();
+      }, 15_000);
+      return () => clearInterval(interval);
+    }, [refresh]),
+  );
 
-  const onToggleAvailability = async (value: boolean) => {
-    setUpdating(true);
-    setActionError(null);
+  const runAction = async (order: ApiOrder) => {
+    if (!profile) return;
+    setActingId(order.id);
+    setError(null);
     try {
-      await updateDriverAvailability(value);
-      setAvailable(value);
-      setDriver((previous) => (previous ? { ...previous, is_available: value } : previous));
-      if (value) await refresh();
-    } catch (cause) {
-      setActionError(
-        cause instanceof Error ? cause.message : 'No se pudo cambiar tu disponibilidad.',
-      );
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  const onAccept = async (order: AvailableOrder) => {
-    setAcceptingId(order.id);
-    setActionError(null);
-    try {
-      await acceptOrder(order.id);
-      router.push('/driver-active');
+      if (order.status === 'listo_para_recoger') {
+        await updateOrderStatus(order.id, { status: 'en_camino', driver_id: profile.id });
+      } else {
+        await updateOrderStatus(order.id, { status: 'entregado' });
+      }
       await refresh();
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'No se pudo aceptar el pedido.');
+      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el pedido.');
     } finally {
-      setAcceptingId(null);
+      setActingId(null);
     }
   };
-
-  const firstName = profile?.full_name.split(' ')[0] ?? '';
 
   return (
     <Screen scroll>
       <View className="px-5 pt-6">
-        <Text className="text-sm text-neutral-500">Hola{firstName ? `, ${firstName}` : ''}</Text>
-        <Text className="mt-1 text-2xl font-bold text-neutral-900">Pedidos para repartir</Text>
+        <Text className="text-2xl font-bold text-neutral-900">Pedidos disponibles</Text>
+        <Text className="mt-1 text-sm text-neutral-500">
+          Tomá un pedido listo para recoger o cerrá el que tenés en camino.
+        </Text>
 
-        <Card className="mt-5 flex-row items-center justify-between">
-          <View className="flex-1 pr-3">
-            <Text className="text-base font-semibold text-neutral-900">
-              {available ? 'Estás disponible' : 'Estás desconectado'}
-            </Text>
-            <Text className="mt-1 text-xs text-neutral-500">
-              {available
-                ? 'Vas a recibir pedidos listos cerca de tu ubicación.'
-                : 'Activá tu disponibilidad para ver pedidos.'}
-            </Text>
-          </View>
-          {updating ? (
-            <ActivityIndicator color="#ea580c" />
-          ) : (
-            <Switch
-              value={available}
-              onValueChange={onToggleAvailability}
-              trackColor={{ false: '#e5e5e5', true: '#fdba74' }}
-              thumbColor={available ? '#ea580c' : '#ffffff'}
-            />
-          )}
-        </Card>
-
-        {driver && !driver.is_verified ? (
-          <View className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-            <Text className="text-sm text-amber-800">
-              Tu cuenta todavía no está verificada. Un administrador debe aprobarla antes de que
-              puedas aceptar pedidos.
-            </Text>
-          </View>
-        ) : null}
-
-        {locationError ? (
-          <Text className="mt-3 text-sm text-amber-700">{locationError}</Text>
-        ) : null}
-        {error ? <Text className="mt-3 text-sm text-red-600">{error}</Text> : null}
-        {actionError ? <Text className="mt-3 text-sm text-red-600">{actionError}</Text> : null}
-
-        {!available ? (
-          <EmptyState
-            title="Ponete disponible"
-            description="Activá el interruptor para ver los pedidos listos para recoger cerca de vos."
-          />
-        ) : loading ? (
+        {loading ? (
           <View className="items-center py-16">
             <ActivityIndicator color="#ea580c" />
           </View>
-        ) : orders.length === 0 ? (
-          <EmptyState
-            title="No hay pedidos disponibles"
-            description="Te avisamos cuando un comercio tenga un pedido listo cerca."
-            actionTitle="Actualizar"
-            onAction={() => void refresh()}
-          />
-        ) : (
-          <View className="mt-5">
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-base font-semibold text-neutral-900">
-                Cerca de vos
-              </Text>
-              <Pressable onPress={() => void refresh()}>
-                <Text className="text-sm text-brand-600">Actualizar</Text>
-              </Pressable>
-            </View>
-            {orders.map((order) => (
-              <AvailableOrderCard
-                key={order.id}
-                order={order}
-                accepting={acceptingId === order.id}
-                onAccept={onAccept}
-              />
-            ))}
-          </View>
-        )}
+        ) : null}
 
-        {driver && !available ? (
-          <Button
-            title="Recargar perfil"
-            variant="ghost"
-            onPress={() => void loadDriver()}
-            className="mt-2"
+        {error ? <Text className="mt-4 text-sm text-red-600">{error}</Text> : null}
+
+        {!loading && orders.length === 0 ? (
+          <EmptyState
+            title="No hay pedidos por ahora"
+            description="Cuando un comercio marque un pedido como listo va a aparecer acá."
           />
         ) : null}
 
-        <View className="h-8" />
+        <View className="mt-4">
+          {orders.map((order) => {
+            const isMine = order.driver_id === profile?.id;
+            const isReady = order.status === 'listo_para_recoger';
+            const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
+            const points: MapPoint[] = [];
+            if (order.store_latitude != null && order.store_longitude != null) {
+              points.push({
+                latitude: order.store_latitude,
+                longitude: order.store_longitude,
+                title: order.store_name ?? 'Comercio',
+                color: '#2563eb',
+              });
+            }
+            points.push({
+              latitude: order.delivery_latitude,
+              longitude: order.delivery_longitude,
+              title: 'Cliente',
+              color: '#16a34a',
+            });
+
+            return (
+              <View
+                key={order.id}
+                className="mb-3 rounded-2xl border border-neutral-200 bg-white p-4"
+              >
+                <View className="flex-row items-start justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-base font-semibold text-neutral-900">
+                      {order.store_name ?? 'Comercio'}
+                    </Text>
+                    <Text className="mt-1 text-xs text-neutral-400">
+                      {itemCount} {itemCount === 1 ? 'artículo' : 'artículos'} ·{' '}
+                      {PAYMENT_METHOD_LABELS[order.payment_method]}
+                    </Text>
+                  </View>
+                  <Badge
+                    label={ORDER_STATUS_LABELS[order.status]}
+                    tone={ORDER_STATUS_TONE[order.status]}
+                  />
+                </View>
+
+                <View className="mt-3 gap-1">
+                  {order.delivery_zone ? (
+                    <Text className="text-xs font-semibold uppercase tracking-wide text-brand-700">
+                      {findLallaguaZone(order.delivery_zone)?.label ?? order.delivery_zone}
+                    </Text>
+                  ) : null}
+                  <Text className="text-sm text-neutral-600">
+                    Entregar en: {order.delivery_address}
+                  </Text>
+                  {order.delivery_reference ? (
+                    <Text className="text-sm text-neutral-500">
+                      Referencia: {order.delivery_reference}
+                    </Text>
+                  ) : null}
+                  <Text className="text-sm text-neutral-600">
+                    Total a cobrar: {formatMoney(order.total)}
+                  </Text>
+                  {isMine ? (
+                    <Text className="text-sm font-medium text-emerald-700">
+                      Pedido asignado a vos
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View className="mt-3">
+                  <OrderMap points={points} height={170} />
+                </View>
+
+                <Button
+                  title={isReady ? 'Tomar pedido' : 'Marcar como entregado'}
+                  loading={actingId === order.id}
+                  onPress={() => void runAction(order)}
+                  className="mt-4"
+                />
+              </View>
+            );
+          })}
+        </View>
       </View>
     </Screen>
   );

@@ -61,7 +61,7 @@ export function Sidebar({ role }: { role: UserRole }) {
           <LinkList links={links} pathname={pathname} />
         </nav>
         <p className="mt-auto px-2 pt-8 text-xs text-neutral-400">
-          v0.1 · Supabase + PostGIS
+          v0.1 · Express + PostGIS
         </p>
       </aside>
 

@@ -10,6 +10,7 @@
     "web-admin"
   ],
   "scripts": {
+    "dev:backend": "npm run dev --workspace backend",
     "dev:mobile": "npm run start --workspace mobile-app",
     "dev:web": "npm run dev --workspace web-admin",
     "db:start": "npm run db:start --workspace backend",

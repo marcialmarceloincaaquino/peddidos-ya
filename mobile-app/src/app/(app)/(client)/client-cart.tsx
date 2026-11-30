@@ -1,27 +1,29 @@
 import {
+  LALLAGUA_ZONES,
   PAYMENT_METHODS,
   PAYMENT_METHOD_DESCRIPTIONS,
   PAYMENT_METHOD_LABELS,
   formatMoney,
   parseMoneyInput,
+  roundMoney,
   validateCashPayment,
-  type OrderQuote,
+  type Coordinates,
+  type LallaguaZoneId,
   type PaymentMethod,
 } from '@pedidos-ya/shared';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
-import { PaymentSummary } from '@/components/orders/PaymentSummary';
+import { LocationPicker } from '@/components/maps/LocationPicker';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
-import { useLocation } from '@/hooks/useLocation';
-import { reverseGeocode } from '@/services/locations';
-import { createOrder, quoteOrder } from '@/services/orders';
+import { createOrder } from '@/services/api/orders';
 import { useAuthStore } from '@/stores/authStore';
-import { cartSubtotal, useCartStore } from '@/stores/cartStore';
+import { cartItemCount, cartSubtotal, useCartStore } from '@/stores/cartStore';
 
 export default function CartScreen() {
   const profile = useAuthStore((state) => state.profile);
@@ -31,81 +33,34 @@ export default function CartScreen() {
   const decrement = useCartStore((state) => state.decrement);
   const remove = useCartStore((state) => state.remove);
   const clear = useCartStore((state) => state.clear);
-  const { coords, error: locationError } = useLocation();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState('');
   const [address, setAddress] = useState('');
   const [reference, setReference] = useState('');
-  const [notes, setNotes] = useState('');
-
-  const [quote, setQuote] = useState<OrderQuote | null>(null);
-  const [quoteLoading, setQuoteLoading] = useState(false);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
-
+  const [zoneId, setZoneId] = useState<LallaguaZoneId>('centro');
+  const [coords, setCoords] = useState<Coordinates>(LALLAGUA_ZONES[0].center);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const selectedZone = LALLAGUA_ZONES.find((zone) => zone.id === zoneId) ?? LALLAGUA_ZONES[0];
+
   const subtotal = cartSubtotal(items);
+  const deliveryFee = merchant?.delivery_fee ?? 0;
+  const total = roundMoney(subtotal + deliveryFee);
+  const count = cartItemCount(items);
+
   const cashReceived = parseMoneyInput(cashInput);
-  const cashValidation =
-    paymentMethod === 'efectivo'
-      ? validateCashPayment(quote?.total ?? subtotal, cashReceived)
-      : null;
+  const cashValidation = useMemo(
+    () => (paymentMethod === 'efectivo' ? validateCashPayment(total, cashReceived) : null),
+    [paymentMethod, total, cashReceived],
+  );
 
-  useEffect(() => {
-    if (!merchant || items.length === 0 || !coords) return undefined;
+  const onSubmit = async () => {
+    if (!profile || !merchant || items.length === 0) return;
 
-    let active = true;
-    setQuoteLoading(true);
-
-    quoteOrder(
-      merchant.id,
-      items.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
-      coords,
-    )
-      .then((data) => {
-        if (!active) return;
-        setQuote(data);
-        setQuoteError(null);
-      })
-      .catch((cause: unknown) => {
-        if (!active) return;
-        setQuote(null);
-        setQuoteError(
-          cause instanceof Error ? cause.message : 'No se pudo cotizar el pedido.',
-        );
-      })
-      .finally(() => {
-        if (active) setQuoteLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [merchant, items, coords]);
-
-  const autoFilled = useRef(false);
-  useEffect(() => {
-    if (!coords || autoFilled.current) return;
-    autoFilled.current = true;
-    reverseGeocode(coords)
-      .then((value) => {
-        if (value) setAddress(value);
-      })
-      .catch(() => {});
-  }, [coords]);
-
-  const onPlaceOrder = async () => {
-    if (!profile || !merchant) return;
-
-    if (!coords) {
-      setError('Necesitamos tu ubicación para calcular el envío.');
-      return;
-    }
-
-    if (!address.trim()) {
-      setError('Ingresá la dirección de entrega.');
+    if (address.trim().length < 5) {
+      setError('Ingresá una dirección de entrega válida.');
       return;
     }
 
@@ -118,23 +73,24 @@ export default function CartScreen() {
     setError(null);
 
     try {
-      const orderId = await createOrder({
-        merchantId: merchant.id,
+      await createOrder({
+        customer_id: profile.id,
+        store_id: merchant.id,
         items: items.map((line) => ({
           product_id: line.product.id,
           quantity: line.quantity,
         })),
-        paymentMethod,
-        cashReceived: paymentMethod === 'efectivo' ? cashReceived : null,
-        addressLine: address.trim(),
-        addressReference: reference.trim() || null,
+        payment_method: paymentMethod,
+        cash_tendered: paymentMethod === 'efectivo' ? cashReceived : null,
+        delivery_address: address.trim(),
+        delivery_zone: zoneId,
+        delivery_reference: reference.trim() || null,
         latitude: coords.latitude,
         longitude: coords.longitude,
-        notes: notes.trim() || null,
       });
 
       clear();
-      router.replace({ pathname: '/order/[id]', params: { id: orderId } });
+      router.replace('/client-orders');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo crear el pedido.');
     } finally {
@@ -142,14 +98,14 @@ export default function CartScreen() {
     }
   };
 
-  if (items.length === 0 || !merchant) {
+  if (!merchant || items.length === 0) {
     return (
       <Screen>
-        <View className="px-5 pt-6">
-          <Text className="text-2xl font-bold text-neutral-900">Carrito</Text>
+        <View className="px-5 pt-8">
+          <Text className="text-2xl font-bold text-neutral-900">Tu carrito</Text>
           <EmptyState
-            title="Tu carrito está vacío"
-            description="Agregá productos de un comercio para empezar."
+            title="El carrito está vacío"
+            description="Agregá productos desde el menú de un comercio."
             actionTitle="Ver comercios"
             onAction={() => router.push('/client-home')}
           />
@@ -161,150 +117,172 @@ export default function CartScreen() {
   return (
     <Screen scroll>
       <View className="px-5 pt-6">
-        <Text className="text-2xl font-bold text-neutral-900">Carrito</Text>
-        <Text className="mt-1 text-sm text-neutral-500">{merchant.name}</Text>
+        <Text className="text-2xl font-bold text-neutral-900">Tu carrito</Text>
+        <Text className="mt-1 text-sm text-neutral-500">
+          {merchant.name} · {count} {count === 1 ? 'producto' : 'productos'}
+        </Text>
 
-        <View className="mt-5">
+        <Card className="mt-5">
           {items.map((line) => (
-            <View
-              key={line.product.id}
-              className="mb-3 rounded-2xl border border-neutral-200 bg-white p-4"
-            >
+            <View key={line.product.id} className="mb-4 last:mb-0">
               <View className="flex-row items-start justify-between">
-                <View className="flex-1 pr-3">
-                  <Text className="text-base font-semibold text-neutral-900">
-                    {line.product.name}
-                  </Text>
-                  <Text className="mt-1 text-sm text-neutral-500">
-                    {formatMoney(line.product.price)} c/u
-                  </Text>
-                </View>
-                <Text className="text-base font-semibold text-neutral-900">
+                <Text className="flex-1 pr-3 text-sm font-medium text-neutral-900">
+                  {line.product.name}
+                </Text>
+                <Text className="text-sm font-semibold text-neutral-800">
                   {formatMoney(line.product.price * line.quantity)}
                 </Text>
               </View>
-
-              <View className="mt-3 flex-row items-center justify-between">
-                <View className="flex-row items-center gap-3">
-                  <Pressable
-                    onPress={() => decrement(line.product.id)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-neutral-100"
-                  >
-                    <Text className="text-lg font-semibold text-neutral-700">−</Text>
-                  </Pressable>
-                  <Text className="min-w-6 text-center text-base font-semibold">
-                    {line.quantity}
-                  </Text>
-                  <Pressable
-                    onPress={() => increment(line.product.id)}
-                    className="h-8 w-8 items-center justify-center rounded-full bg-brand-100"
-                  >
-                    <Text className="text-lg font-semibold text-brand-700">+</Text>
-                  </Pressable>
-                </View>
-                <Pressable onPress={() => remove(line.product.id)}>
-                  <Text className="text-sm text-red-600">Quitar</Text>
+              <View className="mt-2 flex-row items-center">
+                <Pressable
+                  onPress={() => decrement(line.product.id)}
+                  className="h-8 w-8 items-center justify-center rounded-full border border-neutral-300"
+                >
+                  <Text className="text-lg text-neutral-700">−</Text>
+                </Pressable>
+                <Text className="mx-4 text-sm font-semibold text-neutral-900">{line.quantity}</Text>
+                <Pressable
+                  onPress={() => increment(line.product.id)}
+                  className="h-8 w-8 items-center justify-center rounded-full border border-neutral-300"
+                >
+                  <Text className="text-lg text-neutral-700">+</Text>
+                </Pressable>
+                <Pressable onPress={() => remove(line.product.id)} className="ml-auto">
+                  <Text className="text-xs font-medium text-red-600">Quitar</Text>
                 </Pressable>
               </View>
             </View>
           ))}
-        </View>
+        </Card>
 
-        <View className="mt-2 rounded-2xl border border-neutral-200 bg-white p-4">
-          <View className="flex-row items-center justify-between">
-            <Text className="text-base font-semibold text-neutral-900">Resumen</Text>
-            {quoteLoading ? <ActivityIndicator size="small" color="#ea580c" /> : null}
+        <Card className="mt-4">
+          <View className="flex-row justify-between py-0.5">
+            <Text className="text-sm text-neutral-500">Subtotal</Text>
+            <Text className="text-sm text-neutral-700">{formatMoney(subtotal)}</Text>
           </View>
-          <View className="mt-3">
-            <PaymentSummary
-              subtotal={quote?.subtotal ?? subtotal}
-              deliveryFee={quote?.delivery_fee ?? 0}
-              total={quote?.total ?? subtotal}
-              paymentMethod={paymentMethod}
-              cashReceived={paymentMethod === 'efectivo' ? cashReceived : null}
-              changeAmount={cashValidation?.change ?? null}
-            />
+          <View className="flex-row justify-between py-0.5">
+            <Text className="text-sm text-neutral-500">Envío</Text>
+            <Text className="text-sm text-neutral-700">{formatMoney(deliveryFee)}</Text>
           </View>
-          {quoteError ? <Text className="mt-3 text-sm text-red-600">{quoteError}</Text> : null}
-          {quote && quote.min_order_total > 0 && quote.subtotal < quote.min_order_total ? (
-            <Text className="mt-3 text-sm text-amber-700">
-              El pedido mínimo para tu zona es {formatMoney(quote.min_order_total)}.
-            </Text>
-          ) : null}
-        </View>
+          <View className="mt-2 flex-row justify-between border-t border-neutral-200 pt-2">
+            <Text className="text-base font-semibold text-neutral-900">Total</Text>
+            <Text className="text-base font-semibold text-brand-700">{formatMoney(total)}</Text>
+          </View>
+        </Card>
 
-        <Text className="mb-2 mt-6 text-base font-semibold text-neutral-900">Forma de pago</Text>
-        {PAYMENT_METHODS.map((method) => (
-          <Pressable
-            key={method}
-            onPress={() => setPaymentMethod(method)}
-            className={`mb-2 rounded-xl border p-4 ${
-              paymentMethod === method
-                ? 'border-brand-500 bg-brand-50'
-                : 'border-neutral-200 bg-white'
-            }`}
-          >
-            <Text className="text-sm font-semibold text-neutral-900">
-              {PAYMENT_METHOD_LABELS[method]}
-            </Text>
-            <Text className="mt-1 text-xs text-neutral-500">
-              {PAYMENT_METHOD_DESCRIPTIONS[method]}
-            </Text>
-          </Pressable>
-        ))}
+        <Text className="mb-2 mt-6 text-base font-semibold text-neutral-900">Método de pago</Text>
+        <View className="gap-2">
+          {PAYMENT_METHODS.map((method) => (
+            <Pressable
+              key={method}
+              onPress={() => setPaymentMethod(method)}
+              className={`rounded-2xl border p-4 ${
+                paymentMethod === method
+                  ? 'border-brand-500 bg-brand-50'
+                  : 'border-neutral-200 bg-white'
+              }`}
+            >
+              <Text className="text-sm font-semibold text-neutral-900">
+                {PAYMENT_METHOD_LABELS[method]}
+              </Text>
+              <Text className="mt-1 text-xs text-neutral-500">
+                {PAYMENT_METHOD_DESCRIPTIONS[method]}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
 
         {paymentMethod === 'efectivo' ? (
-          <View className="mt-3">
+          <View className="mt-4">
             <TextField
-              label="¿Con cuánto vas a pagar?"
+              label="¿Con cuánto billete vas a pagar?"
               value={cashInput}
               onChangeText={setCashInput}
-              keyboardType="numeric"
-              placeholder="Ej: 150000"
-              error={
-                cashInput.length > 0 && cashValidation && !cashValidation.ok
-                  ? cashValidation.error
-                  : null
-              }
-              hint={
-                cashValidation?.ok
-                  ? `Tu cambio será ${formatMoney(cashValidation.change)}`
-                  : 'El repartidor llevará el cambio.'
-              }
+              keyboardType="decimal-pad"
+              placeholder={String(total)}
+              error={cashInput ? cashValidation?.error : null}
             />
+            {cashValidation?.ok ? (
+              <Text className="-mt-2 mb-3 text-xs text-emerald-700">
+                Tu cambio: {formatMoney(cashValidation.change)}
+              </Text>
+            ) : null}
           </View>
-        ) : null}
+        ) : (
+          <Text className="mt-3 text-xs text-neutral-500">
+            Vas a transferir por QR. El comprobante se coordina con el repartidor.
+          </Text>
+        )}
 
-        <Text className="mb-2 mt-4 text-base font-semibold text-neutral-900">Entrega</Text>
-        <TextField
-          label="Dirección"
-          value={address}
-          onChangeText={setAddress}
-          placeholder="Calle, número, barrio"
-        />
-        <TextField
-          label="Referencia"
-          value={reference}
-          onChangeText={setReference}
-          placeholder="Portón, timbre, piso..."
-        />
-        <TextField
-          label="Notas para el comercio"
-          value={notes}
-          onChangeText={setNotes}
-          placeholder="Opcional"
-        />
+        <View className="mt-6">
+          <Text className="mb-2 text-base font-semibold text-neutral-900">Punto de entrega</Text>
 
-        {locationError ? (
-          <Text className="mb-3 text-sm text-amber-700">{locationError}</Text>
-        ) : null}
+          <TextField
+            label="Dirección escrita"
+            value={address}
+            onChangeText={setAddress}
+            placeholder="Calle, número, avenida"
+          />
+
+          <Text className="mb-2 text-sm font-medium text-neutral-700">
+            Zona / barrio de referencia
+          </Text>
+          <View className="mb-4 flex-row flex-wrap gap-2">
+            {LALLAGUA_ZONES.map((zone) => {
+              const active = zone.id === zoneId;
+              return (
+                <Pressable
+                  key={zone.id}
+                  onPress={() => {
+                    setZoneId(zone.id);
+                    setCoords(zone.center);
+                  }}
+                  className={`rounded-full border px-3 py-2 ${
+                    active
+                      ? 'border-brand-500 bg-brand-50'
+                      : 'border-neutral-200 bg-white active:bg-neutral-100'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-medium ${
+                      active ? 'text-brand-700' : 'text-neutral-700'
+                    }`}
+                  >
+                    {zone.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <TextField
+            label="Referencia visual de la casa"
+            value={reference}
+            onChangeText={setReference}
+            placeholder="Ej: portón verde, frente a la cancha, segundo piso"
+          />
+          <Text className="-mt-2 mb-3 text-xs text-neutral-500">
+            En Llallagua una buena referencia ayuda a que el repartidor llegue más rápido.
+          </Text>
+
+          <LocationPicker
+            value={coords}
+            onChange={setCoords}
+            center={selectedZone.center}
+            height={240}
+          />
+          <Text className="mt-2 text-xs text-neutral-500">
+            Zona seleccionada: {selectedZone.label} · {coords.latitude.toFixed(5)},{' '}
+            {coords.longitude.toFixed(5)}
+          </Text>
+        </View>
+
         {error ? <Text className="mb-3 text-sm text-red-600">{error}</Text> : null}
 
         <Button
-          title={`Confirmar pedido · ${formatMoney(quote?.total ?? subtotal)}`}
-          onPress={onPlaceOrder}
+          title={`Confirmar pedido · ${formatMoney(total)}`}
+          onPress={() => void onSubmit()}
           loading={submitting}
-          disabled={Boolean(quoteError) || !coords}
         />
         <View className="h-8" />
       </View>

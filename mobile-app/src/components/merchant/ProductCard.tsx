@@ -1,11 +1,11 @@
-import { formatMoney, type ProductRow } from '@pedidos-ya/shared';
+import { formatMoney, type StoreProduct } from '@pedidos-ya/shared';
 import { Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 
 interface ProductCardProps {
-  product: ProductRow;
-  onAdd: (product: ProductRow) => void;
+  product: StoreProduct;
+  onAdd: (product: StoreProduct) => void;
 }
 
 export function ProductCard({ product, onAdd }: ProductCardProps) {

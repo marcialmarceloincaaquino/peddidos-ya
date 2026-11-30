@@ -3,13 +3,14 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TONE,
   canRoleCancel,
+  findLallaguaZone,
   formatMoney,
   isFinalStatus,
   type OrderStatus,
 } from '@pedidos-ya/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 
 import { OrderMap, type MapPoint } from '@/components/maps/OrderMap';
 import { PaymentSummary } from '@/components/orders/PaymentSummary';
@@ -145,7 +146,7 @@ export default function OrderDetailScreen() {
           <View className="flex-1 pr-3">
             <Text className="text-2xl font-bold text-neutral-900">#{order.code}</Text>
             <Text className="mt-1 text-sm text-neutral-500">
-              {new Date(order.created_at).toLocaleString('es-PY')}
+              {new Date(order.created_at).toLocaleString('es-BO')}
             </Text>
           </View>
           <Badge
@@ -189,9 +190,14 @@ export default function OrderDetailScreen() {
 
         <Card className="mt-4">
           <Text className="text-base font-semibold text-neutral-900">Entrega</Text>
+          {order.delivery_zone ? (
+            <Text className="mt-2 text-xs font-semibold uppercase tracking-wide text-brand-700">
+              {findLallaguaZone(order.delivery_zone)?.label ?? order.delivery_zone}
+            </Text>
+          ) : null}
           <Text className="mt-2 text-sm text-neutral-700">{order.delivery_address_line}</Text>
           {order.delivery_reference ? (
-            <Text className="mt-1 text-sm text-neutral-500">{order.delivery_reference}</Text>
+            <Text className="mt-1 text-sm text-neutral-500">Referencia: {order.delivery_reference}</Text>
           ) : null}
           {order.notes ? (
             <Text className="mt-2 text-sm text-neutral-500">Nota: {order.notes}</Text>
@@ -214,8 +220,21 @@ export default function OrderDetailScreen() {
             <Text className="mt-1 text-sm text-neutral-500">
               {order.payment_proof_url
                 ? 'Comprobante cargado. El comercio lo va a verificar.'
-                : 'Subí el comprobante de la transferencia.'}
+                : 'Escaneá el QR del comercio y subí tu comprobante de transferencia.'}
             </Text>
+            {order.merchant?.qr_image_url ? (
+              <View className="mt-3 items-center rounded-2xl border border-neutral-200 bg-neutral-50 p-3">
+                <Image
+                  source={{ uri: order.merchant.qr_image_url }}
+                  style={{ width: 180, height: 180 }}
+                  resizeMode="contain"
+                  accessibilityLabel="QR bancario del comercio"
+                />
+                <Text className="mt-2 text-center text-xs text-neutral-500">
+                  Yape / Tigo Money / QR Simple Bolivia
+                </Text>
+              </View>
+            ) : null}
             {canUploadProof ? (
               <Button
                 title="Subir comprobante"

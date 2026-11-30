@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { MerchantRow, ProductRow } from '@pedidos-ya/shared';
+import type { StoreProduct, StoreSummary } from '@pedidos-ya/shared';
 import { formatMoney } from '@pedidos-ya/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -9,15 +9,15 @@ import { ProductCard } from '@/components/merchant/ProductCard';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
-import { fetchMerchantById, fetchMerchantProducts } from '@/services/merchants';
+import { fetchStore, fetchStoreProducts } from '@/services/api/stores';
 import { cartItemCount, cartSubtotal, useCartStore } from '@/stores/cartStore';
 
 export default function MerchantScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const merchantId = Array.isArray(id) ? id[0] : id;
 
-  const [merchant, setMerchant] = useState<MerchantRow | null>(null);
-  const [products, setProducts] = useState<ProductRow[]>([]);
+  const [store, setStore] = useState<StoreSummary | null>(null);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +35,10 @@ export default function MerchantScreen() {
     let active = true;
     setLoading(true);
 
-    Promise.all([fetchMerchantById(merchantId), fetchMerchantProducts(merchantId)])
-      .then(([merchantData, productData]) => {
+    Promise.all([fetchStore(merchantId), fetchStoreProducts(merchantId)])
+      .then(([storeData, productData]) => {
         if (!active) return;
-        setMerchant(merchantData);
+        setStore(storeData);
         setProducts(productData);
         setError(null);
       })
@@ -65,7 +65,7 @@ export default function MerchantScreen() {
     );
   }
 
-  if (!merchant) {
+  if (!store) {
     return (
       <Screen>
         <View className="px-5 pt-6">
@@ -85,14 +85,13 @@ export default function MerchantScreen() {
         </Pressable>
 
         <View className="rounded-2xl border border-neutral-200 bg-white p-5">
-          <Text className="text-2xl font-bold text-neutral-900">{merchant.name}</Text>
-          {merchant.description ? (
-            <Text className="mt-2 text-sm text-neutral-500">{merchant.description}</Text>
+          <Text className="text-2xl font-bold text-neutral-900">{store.name}</Text>
+          {store.description ? (
+            <Text className="mt-2 text-sm text-neutral-500">{store.description}</Text>
           ) : null}
-          <Text className="mt-3 text-sm text-neutral-600">{merchant.address_line}</Text>
+          <Text className="mt-3 text-sm text-neutral-600">{store.address_line}</Text>
           <Text className="mt-1 text-sm text-neutral-500">
-            ★ {merchant.rating.toFixed(1)} · Entrega hasta{' '}
-            {(merchant.delivery_radius_meters / 1000).toFixed(0)} km
+            Envío {formatMoney(store.delivery_fee)} · {store.is_open ? 'Abierto' : 'Cerrado'}
           </Text>
         </View>
 
@@ -105,7 +104,15 @@ export default function MerchantScreen() {
             <ProductCard
               key={product.id}
               product={product}
-              onAdd={(selected) => addItem(selected, { id: merchant.id, name: merchant.name })}
+              onAdd={(selected) =>
+                addItem(selected, {
+                  id: store.id,
+                  name: store.name,
+                  delivery_fee: store.delivery_fee,
+                  latitude: store.latitude,
+                  longitude: store.longitude,
+                })
+              }
             />
           ))
         )}

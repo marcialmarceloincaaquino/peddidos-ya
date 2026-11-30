@@ -14,13 +14,21 @@ export function roundMoney(value: number, decimals = 2): number {
 
 export function formatMoney(amount: number, options: MoneyFormatOptions = {}): string {
   const {
-    locale = 'es-PY',
-    currency = 'PYG',
-    maximumFractionDigits = currency === 'PYG' ? 0 : 2,
+    locale = 'es-BO',
+    currency = 'BOB',
+    maximumFractionDigits = 2,
     minimumFractionDigits = 0,
   } = options;
 
   if (!Number.isFinite(amount)) return '—';
+
+  const formatted = new Intl.NumberFormat(locale, {
+    maximumFractionDigits,
+    minimumFractionDigits,
+  }).format(amount);
+
+  // Intl usa "Bs" para BOB; el comercio local usa la abreviatura "Bs.".
+  if (currency === 'BOB') return `Bs. ${formatted}`;
 
   return new Intl.NumberFormat(locale, {
     style: 'currency',

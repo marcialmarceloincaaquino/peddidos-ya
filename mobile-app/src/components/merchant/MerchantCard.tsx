@@ -1,10 +1,12 @@
-import { formatDistance, type NearbyMerchant } from '@pedidos-ya/shared';
+import { Ionicons } from '@expo/vector-icons';
+import type { StoreSummary } from '@pedidos-ya/shared';
+import { formatMoney } from '@pedidos-ya/shared';
 import { Pressable, Text, View } from 'react-native';
 
 import { Badge } from '@/components/ui/Badge';
 
 interface MerchantCardProps {
-  merchant: NearbyMerchant;
+  merchant: StoreSummary;
   onPress?: () => void;
 }
 
@@ -23,14 +25,22 @@ export function MerchantCard({ merchant, onPress }: MerchantCardProps) {
             </Text>
           ) : null}
         </View>
-        <Badge label={`★ ${merchant.rating.toFixed(1)}`} tone="success" />
+        <Badge label={merchant.is_open ? 'Abierto' : 'Cerrado'} tone={merchant.is_open ? 'success' : 'neutral'} />
       </View>
 
       <View className="mt-3 flex-row items-center justify-between">
-        <Text className="text-xs text-neutral-500">{merchant.address_line}</Text>
-        <Text className="text-xs font-medium text-brand-700">
-          {formatDistance(merchant.distance_meters)}
-        </Text>
+        <View className="flex-1 pr-3">
+          <Text className="text-xs text-neutral-500">{merchant.address_line}</Text>
+          {merchant.category ? (
+            <Text className="mt-1 text-xs text-neutral-400">{merchant.category}</Text>
+          ) : null}
+        </View>
+        <View className="flex-row items-center">
+          <Ionicons name="bicycle-outline" size={14} color="#ea580c" />
+          <Text className="ml-1 text-xs font-medium text-brand-700">
+            {formatMoney(merchant.delivery_fee)}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );

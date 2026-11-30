@@ -1,59 +1,49 @@
-import type { Database, ProfileRow } from "@pedidos-ya/shared";
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import type { ApiUser, StoreSummary } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
 
-import { createClient } from "@/lib/supabase/server";
+import { api, buildQuery, errorMessage } from "@/lib/api";
+
+import { readStaffSession } from "./session";
 
 export interface StaffContext {
-  supabase: SupabaseClient<Database>;
-  user: User;
-  profile: ProfileRow;
+  user: ApiUser;
+  profile: ApiUser;
+  merchant: StoreSummary | null;
   merchantId: string | null;
   isAdmin: boolean;
 }
 
 /**
- * Verifica que el usuario sea `comercio` o `admin`.
- * Devuelve el cliente Supabase, el perfil y el comercio gestionado (si aplica).
+ * Verifica que la sesión pertenezca a `comercio` o `admin`.
+ * El comercio gestionado se resuelve con `GET /api/stores?owner_id=...`.
  */
 export async function requireStaff(): Promise<StaffContext> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await readStaffSession();
 
   if (!user) redirect("/login");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile || (profile.role !== "comercio" && profile.role !== "admin")) {
+  if (user.role !== "comercio" && user.role !== "admin") {
     redirect("/no-access");
   }
 
-  let merchantId: string | null = null;
+  let merchant: StoreSummary | null = null;
 
-  if (profile.role === "comercio") {
-    const { data: merchant } = await supabase
-      .from("merchants")
-      .select("id")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    merchantId = merchant?.id ?? null;
+  if (user.role === "comercio") {
+    try {
+      const stores = await api.get<StoreSummary[]>(
+        `/api/stores${buildQuery({ owner_id: user.id, include_closed: 1 })}`,
+      );
+      merchant = stores[0] ?? null;
+    } catch (error) {
+      console.error("[web-admin] No se pudo cargar el comercio:", errorMessage(error));
+    }
   }
 
   return {
-    supabase,
     user,
-    profile,
-    merchantId,
-    isAdmin: profile.role === "admin",
+    profile: user,
+    merchant,
+    merchantId: merchant?.id ?? null,
+    isAdmin: user.role === "admin",
   };
 }

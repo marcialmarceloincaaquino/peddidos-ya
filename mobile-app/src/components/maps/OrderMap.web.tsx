@@ -1,3 +1,4 @@
+import { LALLAGUA_CENTER } from '@pedidos-ya/shared';
 import { Text, View } from 'react-native';
 
 import type { MapPoint } from './OrderMap';
@@ -18,10 +19,18 @@ export function OrderMap({ points, height = 220 }: OrderMapProps) {
       {points.length > 0 ? (
         <Text className="mt-2 text-center text-xs text-neutral-500">
           {points
-            .map((point) => `${point.title ?? 'Punto'}: ${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`)
+            .map(
+              (point) =>
+                `${point.title ?? 'Punto'}: ${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`,
+            )
             .join('  ·  ')}
         </Text>
-      ) : null}
+      ) : (
+        <Text className="mt-2 text-center text-xs text-neutral-500">
+          Centro de Llallagua: {LALLAGUA_CENTER.latitude.toFixed(4)},{' '}
+          {LALLAGUA_CENTER.longitude.toFixed(4)}
+        </Text>
+      )}
     </View>
   );
 }

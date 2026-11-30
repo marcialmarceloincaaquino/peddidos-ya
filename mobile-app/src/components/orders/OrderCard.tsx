@@ -33,7 +33,7 @@ export function OrderCard({ order, onPress }: OrderCardProps) {
 
       <View className="mt-3 flex-row items-center justify-between">
         <Text className="text-sm text-neutral-500">
-          {created.toLocaleString('es-PY', {
+          {created.toLocaleString('es-BO', {
             day: '2-digit',
             month: 'short',
             hour: '2-digit',

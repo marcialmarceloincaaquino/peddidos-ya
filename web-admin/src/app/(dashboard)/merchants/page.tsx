@@ -1,25 +1,50 @@
-import type { MerchantRow } from "@pedidos-ya/shared";
+import { formatMoney, type ApiUser, type StoreSummary } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { api, buildQuery, errorMessage } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/staff";
 
 import { toggleMerchantActive } from "./actions";
 
-interface MerchantListItem extends MerchantRow {
-  owner: { full_name: string; phone: string | null } | null;
-}
+type StoreWithOwner = StoreSummary & { owner: ApiUser | null };
 
-export default async function MerchantsPage() {
+export default async function MerchantsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
   const ctx = await requireStaff();
   if (!ctx.isAdmin) redirect("/dashboard");
 
-  const { data: merchants, error } = await ctx.supabase
-    .from("merchants")
-    .select("*, owner:profiles!merchants_owner_id_fkey(full_name, phone)")
-    .order("created_at", { ascending: false })
-    .returns<MerchantListItem[]>();
+  let stores: StoreWithOwner[] = [];
+  let loadError: string | null = null;
+
+  try {
+    const rows = await api.get<StoreSummary[]>(
+      `/api/stores${buildQuery({ include_closed: 1 })}`,
+    );
+
+    const ownerIds = [...new Set(rows.map((store) => store.owner_id))];
+    const owners = await Promise.all(
+      ownerIds.map(async (ownerId) => {
+        try {
+          return await api.get<ApiUser>(`/api/users/${ownerId}`);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    const ownerMap = new Map(
+      owners.filter((owner): owner is ApiUser => owner !== null).map((owner) => [owner.id, owner]),
+    );
+
+    stores = rows.map((store) => ({ ...store, owner: ownerMap.get(store.owner_id) ?? null }));
+  } catch (error) {
+    loadError = errorMessage(error);
+  }
 
   return (
     <div>
@@ -28,16 +53,22 @@ export default async function MerchantsPage() {
         description="Estado, cobertura y responsables de cada comercio."
       />
 
-      {error ? (
+      {params.error ? (
         <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error.message}
+          {params.error}
         </p>
       ) : null}
 
-      {(merchants ?? []).length === 0 ? (
+      {loadError ? (
+        <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {loadError}
+        </p>
+      ) : null}
+
+      {stores.length === 0 && !loadError ? (
         <EmptyState
           title="No hay comercios"
-          description="Creá el primero desde Supabase Studio o con el seed de desarrollo."
+          description="Cargá los comercios con el seed de desarrollo."
         />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
@@ -46,13 +77,14 @@ export default async function MerchantsPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Comercio</th>
                 <th className="px-4 py-3 font-medium">Responsable</th>
-                <th className="px-4 py-3 font-medium">Cobertura</th>
+                <th className="px-4 py-3 font-medium">Categoría</th>
+                <th className="px-4 py-3 font-medium">Envío</th>
                 <th className="px-4 py-3 font-medium">Estado</th>
                 <th className="px-4 py-3 text-right font-medium">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {(merchants ?? []).map((merchant) => (
+              {stores.map((merchant) => (
                 <tr key={merchant.id}>
                   <td className="px-4 py-3">
                     <p className="font-medium text-neutral-800">{merchant.name}</p>
@@ -63,17 +95,20 @@ export default async function MerchantsPage() {
                     <p className="text-xs text-neutral-500">{merchant.owner?.phone ?? ""}</p>
                   </td>
                   <td className="px-4 py-3 text-xs text-neutral-600">
-                    {merchant.delivery_radius_meters / 1000} km · ★ {Number(merchant.rating).toFixed(1)}
+                    {merchant.category ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-neutral-600">
+                    {formatMoney(Number(merchant.delivery_fee))}
                   </td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                        merchant.is_active
+                        merchant.is_open
                           ? "bg-emerald-100 text-emerald-700"
                           : "bg-neutral-100 text-neutral-600"
                       }`}
                     >
-                      {merchant.is_active ? "Activo" : "Inactivo"}
+                      {merchant.is_open ? "Abierto" : "Cerrado"}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -81,11 +116,11 @@ export default async function MerchantsPage() {
                       <input type="hidden" name="id" value={merchant.id} />
                       <input
                         type="hidden"
-                        name="active"
-                        value={merchant.is_active ? "false" : "true"}
+                        name="open"
+                        value={merchant.is_open ? "false" : "true"}
                       />
                       <button className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
-                        {merchant.is_active ? "Desactivar" : "Activar"}
+                        {merchant.is_open ? "Cerrar" : "Abrir"}
                       </button>
                     </form>
                   </td>

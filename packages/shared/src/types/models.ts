@@ -25,6 +25,7 @@ export interface MerchantRow {
   latitude: number;
   longitude: number;
   delivery_radius_meters: number;
+  qr_image_url: string | null;
   is_active: boolean;
   rating: number;
   created_at: string;
@@ -81,6 +82,7 @@ export interface OrderRow {
   change_amount: number | null;
   delivery_address_line: string;
   delivery_reference: string | null;
+  delivery_zone: string | null;
   delivery_latitude: number;
   delivery_longitude: number;
   notes: string | null;
@@ -172,6 +174,7 @@ export interface MerchantSummary {
   delivery_radius_meters: number;
   rating: number;
   is_active: boolean;
+  qr_image_url?: string | null;
 }
 
 export interface OrderWithRelations extends OrderRow {

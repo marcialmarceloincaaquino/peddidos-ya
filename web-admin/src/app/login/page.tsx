@@ -29,8 +29,8 @@ export default async function LoginPage({
         </div>
 
         <p className="mt-6 text-center text-xs text-neutral-500">
-          Demo: comercio@pedidosya.local · admin@pedidosya.local · contraseña{" "}
-          <span className="font-mono font-semibold">Demo1234!</span>
+          Demo: comercio@demo.local · contraseña{" "}
+          <span className="font-mono font-semibold">demo1234</span>
         </p>
 
         <p className="mt-2 text-center text-xs text-neutral-400">

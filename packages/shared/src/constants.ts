@@ -1,14 +1,14 @@
 export const APP_NAME = 'Pedidos Ya';
 export const APP_SCHEME = 'pedidosya';
 
-export const DEFAULT_CURRENCY = 'PYG';
-export const DEFAULT_LOCALE = 'es-PY';
+export const DEFAULT_CURRENCY = 'BOB';
+export const DEFAULT_LOCALE = 'es-BO';
 
 export const DEFAULT_DELIVERY_RADIUS_METERS = 5_000;
 export const MIN_DELIVERY_RADIUS_METERS = 500;
 export const MAX_DELIVERY_RADIUS_METERS = 50_000;
 
-export const ORDER_CODE_PREFIX = 'PY';
+export const ORDER_CODE_PREFIX = 'LL';
 export const MAX_ORDER_ITEMS = 50;
 export const MAX_PRODUCT_QUANTITY = 20;
 

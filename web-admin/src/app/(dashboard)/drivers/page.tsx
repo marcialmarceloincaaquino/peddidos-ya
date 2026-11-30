@@ -1,44 +1,41 @@
 import {
   VEHICLE_TYPE_LABELS,
-  type DriverProfileRow,
-  type VehicleType,
+  type ApiDriverSummary,
 } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { api, errorMessage } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/staff";
-
-import { setDriverVerified } from "./actions";
-
-interface DriverListItem extends DriverProfileRow {
-  profile: { full_name: string; phone: string | null } | null;
-}
 
 export default async function DriversPage() {
   const ctx = await requireStaff();
   if (!ctx.isAdmin) redirect("/dashboard");
 
-  const { data: drivers, error } = await ctx.supabase
-    .from("driver_profiles")
-    .select("*, profile:profiles(full_name, phone)")
-    .order("created_at", { ascending: false })
-    .returns<DriverListItem[]>();
+  let drivers: ApiDriverSummary[] = [];
+  let loadError: string | null = null;
+
+  try {
+    drivers = await api.get<ApiDriverSummary[]>("/api/drivers");
+  } catch (error) {
+    loadError = errorMessage(error);
+  }
 
   return (
     <div>
       <PageHeader
         title="Repartidores"
-        description="Verificación, disponibilidad y última ubicación reportada."
+        description="Disponibilidad, vehículo y última ubicación reportada."
       />
 
-      {error ? (
+      {loadError ? (
         <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error.message}
+          {loadError}
         </p>
       ) : null}
 
-      {(drivers ?? []).length === 0 ? (
+      {drivers.length === 0 && !loadError ? (
         <EmptyState
           title="No hay repartidores"
           description="Los repartidores se registran desde la app móvil."
@@ -50,14 +47,13 @@ export default async function DriversPage() {
               <tr>
                 <th className="px-4 py-3 font-medium">Repartidor</th>
                 <th className="px-4 py-3 font-medium">Vehículo</th>
-                <th className="px-4 py-3 font-medium">Verificación</th>
+                <th className="px-4 py-3 font-medium">Patente</th>
                 <th className="px-4 py-3 font-medium">Disponibilidad</th>
                 <th className="px-4 py-3 font-medium">Ubicación</th>
-                <th className="px-4 py-3 text-right font-medium">Acción</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {(drivers ?? []).map((driver) => {
+              {drivers.map((driver) => {
                 const mapsUrl =
                   driver.latitude != null && driver.longitude != null
                     ? `https://www.google.com/maps?q=${driver.latitude},${driver.longitude}`
@@ -66,35 +62,33 @@ export default async function DriversPage() {
                 return (
                   <tr key={driver.id}>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-neutral-800">
-                        {driver.profile?.full_name ?? "Repartidor"}
-                      </p>
+                      <p className="font-medium text-neutral-800">{driver.full_name}</p>
                       <p className="text-xs text-neutral-500">
-                        {driver.profile?.phone ?? "Sin teléfono"}
+                        {driver.phone ?? "Sin teléfono"}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-neutral-600">
-                      {VEHICLE_TYPE_LABELS[driver.vehicle_type as VehicleType] ?? driver.vehicle_type}
+                      {VEHICLE_TYPE_LABELS[driver.vehicle_type] ?? driver.vehicle_type}
+                    </td>
+                    <td className="px-4 py-3 text-neutral-600">
+                      {driver.license_plate ?? "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          driver.is_verified
+                          driver.is_online
                             ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-800"
+                            : "bg-neutral-100 text-neutral-600"
                         }`}
                       >
-                        {driver.is_verified ? "Verificado" : "Pendiente"}
+                        {driver.is_online ? "En línea" : "Desconectado"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-neutral-600">
-                      {driver.is_available ? "Disponible" : "Desconectado"}
-                    </td>
                     <td className="px-4 py-3 text-xs text-neutral-500">
-                      {driver.last_location_at ? (
+                      {driver.updated_at ? (
                         <span className="flex flex-col">
                           <span>
-                            {new Date(driver.last_location_at).toLocaleString("es-PY", {
+                            {new Date(driver.updated_at).toLocaleString("es-BO", {
                               day: "2-digit",
                               month: "short",
                               hour: "2-digit",
@@ -115,19 +109,6 @@ export default async function DriversPage() {
                       ) : (
                         "Sin reportar"
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <form action={setDriverVerified}>
-                        <input type="hidden" name="id" value={driver.id} />
-                        <input
-                          type="hidden"
-                          name="verified"
-                          value={driver.is_verified ? "false" : "true"}
-                        />
-                        <button className="rounded-lg border border-neutral-200 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100">
-                          {driver.is_verified ? "Quitar verificación" : "Verificar"}
-                        </button>
-                      </form>
                     </td>
                   </tr>
                 );

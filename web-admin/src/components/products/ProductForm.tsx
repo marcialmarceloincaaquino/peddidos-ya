@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProductCategoryRow, ProductRow } from "@pedidos-ya/shared";
+import type { StoreProduct } from "@pedidos-ya/shared";
 import { useActionState } from "react";
 
 import { initialFormState, type FormState } from "@/lib/form-state";
@@ -13,12 +13,10 @@ const inputClass =
 export function ProductForm({
   action,
   product,
-  categories,
   submitLabel,
 }: {
   action: ProductAction;
-  product?: ProductRow | null;
-  categories: ProductCategoryRow[];
+  product?: StoreProduct | null;
   submitLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, initialFormState);
@@ -34,7 +32,7 @@ export function ProductForm({
           required
           defaultValue={product?.name ?? ""}
           className={inputClass}
-          placeholder="Milanesa con papas"
+          placeholder="Silpancho"
         />
       </label>
 
@@ -50,7 +48,7 @@ export function ProductForm({
       </label>
 
       <label>
-        <span className="mb-1.5 block text-sm font-medium text-neutral-700">Precio</span>
+        <span className="mb-1.5 block text-sm font-medium text-neutral-700">Precio (Bs.)</span>
         <input
           name="price"
           type="number"
@@ -59,27 +57,11 @@ export function ProductForm({
           required
           defaultValue={product ? Number(product.price) : ""}
           className={inputClass}
-          placeholder="35000"
+          placeholder="25.00"
         />
       </label>
 
       <label>
-        <span className="mb-1.5 block text-sm font-medium text-neutral-700">Categoría</span>
-        <select
-          name="category_id"
-          defaultValue={product?.category_id ?? ""}
-          className={inputClass}
-        >
-          <option value="">Sin categoría</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="sm:col-span-2">
         <span className="mb-1.5 block text-sm font-medium text-neutral-700">
           URL de imagen (opcional)
         </span>

@@ -24,7 +24,7 @@ export function LoginForm({ initialError }: { initialError: string | null }) {
           type="email"
           required
           autoComplete="email"
-          placeholder="comercio@pedidosya.local"
+          placeholder="comercio@demo.local"
           className="w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-3 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
         />
       </div>

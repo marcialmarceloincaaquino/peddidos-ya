@@ -1,9 +1,10 @@
-import type { ProductCategoryRow, ProductRow } from "@pedidos-ya/shared";
+import type { StoreProduct } from "@pedidos-ya/shared";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { ProductForm } from "@/components/products/ProductForm";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { api, errorMessage } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/staff";
 
 import { deleteProduct, updateProduct } from "../actions";
@@ -18,17 +19,28 @@ export default async function EditProductPage({
 
   if (!ctx.merchantId) redirect("/products");
 
-  const [{ data: product }, { data: categories }] = await Promise.all([
-    ctx.supabase.from("products").select("*").eq("id", id).maybeSingle(),
-    ctx.supabase
-      .from("product_categories")
-      .select("*")
-      .eq("merchant_id", ctx.merchantId)
-      .order("sort_order", { ascending: true })
-      .returns<ProductCategoryRow[]>(),
-  ]);
+  let product: StoreProduct | null = null;
+  let loadError: string | null = null;
+
+  try {
+    product = await api.get<StoreProduct>(`/api/products/${id}`);
+  } catch (error) {
+    loadError = errorMessage(error);
+  }
+
+  if (loadError) {
+    return (
+      <div>
+        <PageHeader title="Producto" />
+        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {loadError}
+        </p>
+      </div>
+    );
+  }
 
   if (!product) notFound();
+  if (product.store_id !== ctx.merchantId) notFound();
 
   return (
     <div>
@@ -47,8 +59,7 @@ export default async function EditProductPage({
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 lg:col-span-2">
           <ProductForm
             action={updateProduct}
-            product={product as ProductRow}
-            categories={categories ?? []}
+            product={product}
             submitLabel="Guardar cambios"
           />
         </div>

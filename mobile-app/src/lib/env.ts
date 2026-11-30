@@ -1,13 +1,11 @@
-const fallbackUrl = 'http://127.0.0.1:54321';
+const fallbackSupabaseUrl = 'http://127.0.0.1:54321';
 
-export const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? fallbackUrl;
+export const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL ?? fallbackSupabaseUrl;
 export const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
-if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY) {
-  console.warn(
-    '[Pedidos Ya] Faltan EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY. ' +
-      'Copia mobile-app/.env.example a mobile-app/.env y reinicia Metro.',
-  );
-}
+// API REST propia (backend Express). En Android Emulator usa 10.0.2.2 y en un
+// dispositivo físico la IP LAN de tu máquina.
+export const apiBaseUrl =
+  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ?? 'http://127.0.0.1:4000';
 
 export const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? '';

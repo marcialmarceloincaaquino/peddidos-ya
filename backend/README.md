@@ -1,80 +1,58 @@
-# Backend (Supabase)
-
-La API se compone de:
-
-- **PostgREST** (REST automático sobre las tablas con RLS).
-- **Realtime** (cambios en `orders`, `order_status_history`, `driver_locations`).
-- **Storage** (comprobantes QR y fotos de productos).
-- **RPC de PostgreSQL** para toda la lógica transaccional sensible.
+# Backend — API REST (Express + PostgreSQL/PostGIS)
 
 ## Estructura
 
 ```
 backend/
-├── supabase/
-│   ├── config.toml
-│   ├── migrations/
-│   │   ├── 0001_extensions_and_enums.sql
-│   │   ├── 0002_tables.sql
-│   │   ├── 0003_functions_and_triggers.sql
-│   │   ├── 0004_rls_policies.sql
-│   │   └── 0005_storage_and_realtime.sql
-│   └── seed.sql
-└── src/types/            # tipos generados (db:types)
+├── database/
+│   ├── schema.sql        # esquema activo: users, stores, products, orders, order_items
+│   └── seed.sql          # usuarios, comercio y productos demo
+├── src/
+│   ├── config/env.ts     # lee DATABASE_URL del .env raíz
+│   ├── db/pool.ts        # pool de pg
+│   ├── http/             # errores, validación y wrapper async
+│   ├── routes/           # auth, stores, orders
+│   ├── services/         # lógica de negocio y transacciones
+│   └── index.ts          # arranque del servidor
+└── supabase/             # esquema alternativo/legado (no lo usa el API)
 ```
 
 ## Puesta en marcha
 
 ```bash
-npm run db:start     # levanta Supabase local (Docker)
-npm run db:reset     # aplica migraciones + seed
-npm run db:types     # genera tipos desde la base local
+# Desde la raíz del monorepo
+psql "$DATABASE_URL" -f backend/database/schema.sql
+psql "$DATABASE_URL" -f backend/database/seed.sql
+npm run dev:backend
 ```
 
-Las claves locales se obtienen con `npx supabase status` y se copian a
-`mobile-app/.env` y `web-admin/.env.local`.
+- `DATABASE_URL` se lee del `.env` raíz; `backend/.env` puede sobreescribirla.
+- `PORT` por defecto: `4000`.
+- Healthcheck: `GET /api/health`.
 
-## API RPC
+## Endpoints
 
-| Función | Quién la usa | Descripción |
+| Método | Ruta | Body / query |
 | --- | --- | --- |
-| `create_order` | cliente | Crea el pedido, valida radio de entrega, precios y efectivo. |
-| `nearby_merchants` | cliente | Comercios activos dentro de un radio (PostGIS). |
-| `nearby_drivers` | admin / cliente | Repartidores disponibles cercanos. |
-| `available_orders_for_driver` | repartidor | Pedidos `listo_para_recoger` cercanos al repartidor. |
-| `merchant_accept_order` | comercio | `pendiente → aceptado`. |
-| `merchant_mark_ready` | comercio | `aceptado → listo_para_recoger`. |
-| `driver_accept_order` | repartidor | `listo_para_recoger → en_camino` (asigna driver). |
-| `driver_mark_delivered` | repartidor | `en_camino → entregado`. |
-| `cancel_order` | cliente/comercio/repartidor/admin | Cancela con motivo obligatorio. |
-| `confirm_order_payment` | comercio/admin | Aprueba o rechaza un pago QR. |
-| `attach_payment_proof` | cliente | Asocia el comprobante subido a Storage. |
-| `driver_update_location` | repartidor | Guarda posición actual + histórico. |
-| `set_driver_availability` | repartidor | Se pone disponible / no disponible. |
+| `POST` | `/api/auth/login` | `{ email, password }` → `{ user }` |
+| `GET` | `/api/stores` | — |
+| `GET` | `/api/stores/:id` | — |
+| `GET` | `/api/stores/:id/products` | — |
+| `POST` | `/api/orders` | `{ customer_id, store_id, items[], payment_method, cash_tendered?, delivery_address, latitude, longitude }` |
+| `GET` | `/api/orders` | `?status=listo_para_recoger,en_camino&customer_id=&driver_id=&store_id=` |
+| `PATCH` | `/api/orders/:id/status` | `{ status, driver_id?, reason? }` |
 
-## Reglas garantizadas en la base de datos
+## Reglas garantizadas
 
-- Transiciones de estado válidas (`enforce_order_transition`).
-- Motivo obligatorio para cancelar.
-- El total siempre se calcula desde los ítems (`refresh_order_totals`).
-- En efectivo, el monto recibido debe cubrir el total y el cambio se calcula solo.
-- Un pedido no puede estar `en_camino` sin repartidor.
-- El radio de entrega se valida con `ST_DWithin` sobre `geography`.
-- RLS por rol: un cliente solo ve sus pedidos; un comercio solo los suyos.
+- Precios, subtotal, envío y total se calculan en el servidor a partir de la base.
+- Solo se aceptan productos disponibles del comercio solicitado.
+- Pago `efectivo`: `cash_tendered` es obligatorio y debe cubrir el total.
+- Transiciones de estado validadas con `ALLOWED_TRANSITIONS` de `@pedidos-ya/shared`.
+- `en_camino` exige `driver_id`; `cancelado` exige `reason`.
+- La ubicación de entrega se escribe como `geography(Point,4326)` con PostGIS.
 
-## Realtime en la app móvil
+## Esquema Supabase (legado)
 
-```ts
-supabase
-  .channel(`order:${orderId}`)
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` }, handler)
-  .subscribe();
-```
-
-## Notas
-
-- PostGIS se instala en el esquema `extensions` (convención Supabase).
-- Las columnas `latitude` / `longitude` son la interfaz de escritura; un trigger
-  mantiene sincronizada la columna autoritativa `location geography(Point,4326)`.
-- `npm run db:types` escribe en `src/types/database.generated.ts`; el contrato
-  consumido por las apps es `packages/shared/src/types/database.ts`.
+El directorio `supabase/` contiene el esquema anterior (tablas `profiles`, `merchants`,
+RPC y RLS). Se conserva como alternativa, pero el API Express trabaja únicamente con
+`database/schema.sql`.

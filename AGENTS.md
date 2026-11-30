@@ -41,22 +41,36 @@ Utiliza siempre estas tecnologías y evita introducir librerías innecesarias si
 
 ## 6. Estado de la Implementación (decisiones tomadas)
 
-- **Backend elegido:** Supabase (Auth + PostgREST + Realtime + Storage). No hay servidor Node propio: la lógica sensible vive en funciones RPC de PostgreSQL (`security definer`) y se protege con RLS.
-- **Contrato de tipos:** `@pedidos-ya/shared` (`packages/shared`) es la única fuente de verdad para roles, estados, métodos de pago, modelos de fila y tipos de RPC. El tipo `Database` (compatible con `supabase-js`) también vive ahí.
-- **Nombres:** Tablas/columnas/funciones en inglés (`orders`, `merchant_id`, `delivery_fee`); valores de enum del dominio en español (`pendiente`, `en_camino`, `efectivo`, `qr`); textos de UI en español.
-- **Geolocalización:** Se guarda `geography(Point,4326)` como fuente de verdad geoespacial; las columnas `latitude`/`longitude` son la interfaz de escritura y un trigger mantiene `location` sincronizada (`st_makepoint` + `st_setsrid`).
-- **Estados:** Las transiciones se validan en la base de datos (`enforce_order_transition`), no solo en el cliente. Los pedidos solo se crean/actualizan mediante RPC; no hay políticas de `insert`/`update` directas para pedidos.
-- **App móvil:** Expo Router con rutas agrupadas por rol (`(client)` / `(driver)`), NativeWind 4 (Tailwind 3), Zustand y Supabase Auth con `AsyncStorage`. Los roles `comercio` y `admin` se redirigen al panel web.
+- **Backend elegido (Fase 2):** Node.js + Express + TypeScript en `/backend`, con PostgreSQL/PostGIS mediante `pg`. Expone `/api/auth/login`, `/api/stores`, `/api/stores/:id/products` y `/api/orders` (crear, listar y cambiar estado). El servidor lee `DATABASE_URL` del `.env` raíz.
+- **Esquema activo:** `backend/database/schema.sql` + `backend/database/seed.sql` (tablas `users`, `stores`, `products`, `orders`, `order_items`, `driver_profiles`). El directorio `backend/supabase/` queda como alternativa/legado y no lo usa el API.
+- **Contrato de tipos:** `@pedidos-ya/shared` (`packages/shared`) es la única fuente de verdad para roles, estados, métodos de pago, modelos de fila y los DTOs REST (`types/rest.ts`). El tipo `Database` (compatible con `supabase-js`) también vive ahí.
+- **Nombres:** Tablas/columnas/funciones en inglés (`orders`, `store_id`, `delivery_fee`); valores de enum del dominio en español (`pendiente`, `en_camino`, `efectivo`, `qr`); textos de UI en español.
+- **Geolocalización:** Se guarda `geography(Point,4326)` como fuente de verdad geoespacial; el API escribe con `st_setsrid(st_makepoint(lng, lat), 4326)` y devuelve `latitude`/`longitude` calculadas con `st_y`/`st_x`.
+- **Estados:** El API valida las transiciones con `ALLOWED_TRANSITIONS` de `@pedidos-ya/shared`; la base mantiene sus `check` constraints (efectivo exige monto, cancelar exige motivo, `en_camino` exige repartidor).
+- **App móvil:** Expo Router con rutas agrupadas por rol (`(client)` / `(driver)`), NativeWind 4 (Tailwind 3), Zustand y un cliente REST propio (`src/lib/api.ts`). El login rápido de desarrollo usa `cliente@demo.local` / `repartidor@demo.local` (contraseña `demo1234`). Los roles `comercio` y `admin` se redirigen al panel web.
 - **Panel web:** Next.js 16 (App Router) + Tailwind 4 + `@supabase/ssr`. La sesión se refresca en `src/proxy.ts` (nuevo nombre de `middleware` en Next 16).
+
+### Fase 3 · Regionalización a Llallagua (Bolivia)
+
+- **Ciudad base:** Llallagua, Provincia Bustillo, Potosí. Centro de mapas `-18.4233, -66.5856`.
+- **Moneda:** Bolivianos (`BOB`) con formato `Bs. 15`; locale `es-BO` en toda la app.
+- **Zonas de referencia:** `LALLAGUA_ZONES` en `packages/shared/src/domain/lallagua.ts` (Zona Central, Plaza del Minero, Siglo XX, Catavi, El Kenko, Terminal).
+- **Pedidos:** `orders.delivery_zone` y `orders.delivery_reference` guardan zona y referencia visual; el cliente fija el pin exacto en el mapa.
+- **Mapas:** `react-native-maps` centrado en Llallagua, con `LocationPicker` para el cliente y `OrderMap` para comercio/cliente/repartidor.
+- **Panel web:** pedidos en tiempo real con Supabase Realtime, acciones rápidas de estado y subida del QR bancario del comercio a Storage (`merchant-qr`).
 
 ### Comandos útiles
 
 ```bash
 npm install                # instala todo el monorepo
-npm run db:start           # Supabase local (requiere Docker)
-npm run db:reset           # aplica migraciones + seed
-npm run db:types           # regenera tipos desde la base local
+npm run dev:backend        # API Express (http://localhost:4000)
+psql "$DATABASE_URL" -f backend/database/schema.sql   # crea el esquema activo
+psql "$DATABASE_URL" -f backend/database/seed.sql     # datos demo
 npm run dev:web            # panel web (http://localhost:3000)
 npm run dev:mobile         # Expo
 npm run typecheck          # TypeScript en todos los workspaces
+# Alternativa Supabase local (legado)
+npm run db:start           # Supabase local (requiere Docker)
+npm run db:reset           # aplica migraciones + seed
+npm run db:types           # regenera tipos desde la base local
 ```

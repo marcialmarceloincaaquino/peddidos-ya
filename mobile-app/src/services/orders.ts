@@ -1,193 +1,310 @@
-import type {
-  Coordinates,
-  CreateOrderInput,
-  CreateOrderItemInput,
-  Json,
-  OrderItemRow,
-  OrderQuote,
-  OrderRow,
-  OrderStatusHistoryRow,
-  OrderWithRelations,
-  ProfileRow,
+import {
+  roundMoney,
+  type ApiCreateOrderRequest,
+  type ApiOrder,
+  type ApiOrderItem,
+  type Coordinates,
+  type CreateOrderInput,
+  type CreateOrderItemInput,
+  type MerchantSummary,
+  type OrderItemRow,
+  type OrderQuote,
+  type OrderRow,
+  type OrderStatusHistoryRow,
+  type OrderWithRelations,
+  type ProfileRow,
+  type StoreProduct,
+  type StoreSummary,
 } from '@pedidos-ya/shared';
-import { supabase } from '@/lib/supabase';
+
+import { ApiError, api, buildQuery } from '@/lib/api';
+import { useAuthStore } from '@/stores/authStore';
+
+/* -------------------------------------------------------------------------- */
+/* Mapeo ApiOrder (backend Express) -> OrderWithRelations (UI móvil)           */
+/* -------------------------------------------------------------------------- */
+
+function mapStoreToMerchant(store: StoreSummary): MerchantSummary {
+  return {
+    id: store.id,
+    name: store.name,
+    description: store.description,
+    logo_url: null,
+    address_line: store.address_line,
+    latitude: store.latitude,
+    longitude: store.longitude,
+    delivery_radius_meters: 0,
+    rating: 0,
+    is_active: store.is_open,
+    qr_image_url: store.qr_image_url,
+  };
+}
+
+function mapOrderItem(item: ApiOrderItem, orderId: string): OrderItemRow {
+  return {
+    id: item.id,
+    order_id: orderId,
+    product_id: item.product_id,
+    product_name: item.product_name,
+    unit_price: Number(item.unit_price),
+    quantity: Number(item.quantity),
+    line_total: Number(item.line_total),
+    notes: item.notes,
+    created_at: '',
+  };
+}
+
+function mapApiOrder(order: ApiOrder, merchant: MerchantSummary | null = null): OrderWithRelations {
+  const isCash = order.payment_method === 'efectivo';
+  const hasProof = Boolean(order.qr_receipt_url);
+
+  const base: OrderRow = {
+    id: order.id,
+    code: order.id.slice(0, 8).toUpperCase(),
+    customer_id: order.customer_id,
+    merchant_id: order.store_id,
+    driver_id: order.driver_id,
+    status: order.status,
+    payment_method: order.payment_method,
+    payment_status: hasProof ? 'confirmado' : 'pendiente',
+    payment_proof_url: order.qr_receipt_url,
+    subtotal: Number(order.subtotal),
+    delivery_fee: Number(order.delivery_fee),
+    total: Number(order.total),
+    cash_received: isCash ? order.cash_tendered : null,
+    change_amount:
+      isCash && order.cash_tendered != null
+        ? roundMoney(Math.max(0, Number(order.cash_tendered) - Number(order.total)))
+        : null,
+    delivery_address_line: order.delivery_address,
+    delivery_reference: order.delivery_reference,
+    delivery_zone: order.delivery_zone,
+    delivery_latitude: order.delivery_latitude,
+    delivery_longitude: order.delivery_longitude,
+    notes: null,
+    cancellation_reason: order.cancellation_reason,
+    accepted_at: null,
+    ready_at: null,
+    picked_up_at: null,
+    delivered_at: null,
+    cancelled_at: null,
+    created_at: order.created_at,
+    updated_at: order.created_at,
+  };
+
+  return {
+    ...base,
+    merchant,
+    customer: order.customer_name
+      ? { id: order.customer_id, full_name: order.customer_name, phone: null, avatar_url: null }
+      : null,
+    driver:
+      order.driver_id && order.driver_name
+        ? { id: order.driver_id, full_name: order.driver_name, phone: null, avatar_url: null }
+        : null,
+    order_items: order.items.map((item) => mapOrderItem(item, order.id)),
+    order_status_history: [] as OrderStatusHistoryRow[],
+  };
+}
+
+async function fetchApiOrder(orderId: string): Promise<ApiOrder | null> {
+  try {
+    return await api.get<ApiOrder>(`/api/orders/${orderId}`);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) return null;
+    throw cause;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cotización / creación                                                       */
+/* -------------------------------------------------------------------------- */
 
 export async function quoteOrder(
   merchantId: string,
   items: readonly CreateOrderItemInput[],
-  coords: Coordinates,
+  _coords: Coordinates,
 ): Promise<OrderQuote> {
-  const payload: Json = items.map((item) => ({
-    product_id: item.product_id,
-    quantity: item.quantity,
-  }));
+  const [store, products] = await Promise.all([
+    api.get<StoreSummary>(`/api/stores/${merchantId}`),
+    api.get<StoreProduct[]>(`/api/stores/${merchantId}/products`),
+  ]);
 
-  const { data, error } = await supabase.rpc('quote_order', {
-    p_merchant_id: merchantId,
-    p_items: payload,
-    p_lat: coords.latitude,
-    p_lng: coords.longitude,
-  });
+  const prices = new Map(products.map((product) => [product.id, Number(product.price)]));
 
-  if (error) throw new Error(error.message);
-  return data;
+  const subtotal = roundMoney(
+    items.reduce((sum, item) => {
+      const price = prices.get(item.product_id);
+      if (price == null) {
+        throw new Error('Uno de los productos ya no está disponible en este comercio.');
+      }
+      return sum + price * item.quantity;
+    }, 0),
+  );
+
+  const deliveryFee = roundMoney(Number(store.delivery_fee));
+
+  return {
+    subtotal,
+    delivery_fee: deliveryFee,
+    total: roundMoney(subtotal + deliveryFee),
+    min_order_total: 0,
+  };
 }
 
 export async function createOrder(input: CreateOrderInput): Promise<string> {
-  const items: Json = input.items.map((item) => ({
-    product_id: item.product_id,
-    quantity: item.quantity,
-    notes: item.notes ?? null,
-  }));
+  const customerId = useAuthStore.getState().profile?.id;
+  if (!customerId) {
+    throw new Error('Necesitás iniciar sesión para crear un pedido.');
+  }
 
-  const { data, error } = await supabase.rpc('create_order', {
-    p_merchant_id: input.merchantId,
-    p_items: items,
-    p_payment_method: input.paymentMethod,
-    p_cash_received: input.cashReceived ?? null,
-    p_address_line: input.addressLine,
-    p_address_reference: input.addressReference ?? null,
-    p_lat: input.latitude,
-    p_lng: input.longitude,
-    p_notes: input.notes ?? null,
-  });
+  const payload: ApiCreateOrderRequest = {
+    customer_id: customerId,
+    store_id: input.merchantId,
+    items: input.items.map((item) => ({
+      product_id: item.product_id,
+      quantity: item.quantity,
+      notes: item.notes ?? null,
+    })),
+    payment_method: input.paymentMethod,
+    cash_tendered: input.cashReceived ?? null,
+    delivery_address: input.addressLine,
+    delivery_zone: input.deliveryZone ?? null,
+    delivery_reference: input.addressReference ?? null,
+    latitude: input.latitude,
+    longitude: input.longitude,
+  };
 
-  if (error) throw new Error(error.message);
-  return data;
+  const order = await api.post<ApiOrder>('/api/orders', payload);
+  return order.id;
 }
 
-export async function fetchCustomerOrders(customerId: string): Promise<OrderWithRelations[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, merchant:merchants(*), order_items(*)')
-    .eq('customer_id', customerId)
-    .order('created_at', { ascending: false })
-    .returns<OrderWithRelations[]>();
+/* -------------------------------------------------------------------------- */
+/* Consultas                                                                   */
+/* -------------------------------------------------------------------------- */
 
-  if (error) throw new Error(error.message);
-  return data ?? [];
+export async function fetchCustomerOrders(customerId: string): Promise<OrderWithRelations[]> {
+  const orders = await api.get<ApiOrder[]>(
+    `/api/orders${buildQuery({ customer_id: customerId })}`,
+  );
+
+  return orders.map((order) => mapApiOrder(order));
 }
 
 export async function fetchOrderById(orderId: string): Promise<OrderWithRelations | null> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, merchant:merchants(*), order_items(*)')
-    .eq('id', orderId)
-    .maybeSingle()
-    .returns<OrderWithRelations | null>();
+  const order = await fetchApiOrder(orderId);
+  if (!order) return null;
 
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-
-  const order = data;
-
-  if (order.driver_id) {
-    const { data: driver } = await supabase
-      .from('profiles')
-      .select('id, full_name, phone, avatar_url')
-      .eq('id', order.driver_id)
-      .maybeSingle();
-    order.driver = driver;
+  let merchant: MerchantSummary | null = null;
+  try {
+    const store = await api.get<StoreSummary>(`/api/stores/${order.store_id}`);
+    merchant = mapStoreToMerchant(store);
+  } catch {
+    // Si el comercio no se puede cargar, igual mostramos el pedido.
   }
 
-  const { data: history } = await supabase
-    .from('order_status_history')
-    .select('*')
-    .eq('order_id', orderId)
-    .order('created_at', { ascending: true });
-
-  order.order_status_history = (history ?? []) as OrderStatusHistoryRow[];
-  order.order_items = (order.order_items ?? []) as OrderItemRow[];
-
-  return order;
+  return mapApiOrder(order, merchant);
 }
 
+/* -------------------------------------------------------------------------- */
+/* Acciones                                                                    */
+/* -------------------------------------------------------------------------- */
+
 export async function cancelOrder(orderId: string, reason: string): Promise<void> {
-  const { error } = await supabase.rpc('cancel_order', {
-    p_order_id: orderId,
-    p_reason: reason,
+  await api.patch<ApiOrder>(`/api/orders/${orderId}/status`, {
+    status: 'cancelado',
+    reason,
   });
-  if (error) throw new Error(error.message);
 }
 
 export async function attachPaymentProof(orderId: string, proofPath: string): Promise<void> {
-  const { error } = await supabase.rpc('attach_payment_proof', {
-    p_order_id: orderId,
-    p_proof_url: proofPath,
+  await api.patch<ApiOrder>(`/api/orders/${orderId}/payment-proof`, {
+    qr_receipt_url: proofPath,
   });
-  if (error) throw new Error(error.message);
 }
 
 export async function fetchDriverProfileForOrder(
   driverId: string,
 ): Promise<Pick<ProfileRow, 'id' | 'full_name' | 'phone' | 'avatar_url'> | null> {
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, full_name, phone, avatar_url')
-    .eq('id', driverId)
-    .maybeSingle();
-  return data;
+  try {
+    const user = await api.get<{ id: string; full_name: string; phone: string | null }>(
+      `/api/users/${driverId}`,
+    );
+    return {
+      id: user.id,
+      full_name: user.full_name,
+      phone: user.phone,
+      avatar_url: null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchLatestDriverLocation(
   driverId: string,
 ): Promise<{ latitude: number; longitude: number; recorded_at: string } | null> {
-  const { data, error } = await supabase
-    .from('driver_locations')
-    .select('latitude, longitude, recorded_at')
-    .eq('driver_id', driverId)
-    .order('recorded_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) return null;
-  return data;
+  try {
+    return await api.get<{ latitude: number; longitude: number; recorded_at: string }>(
+      `/api/drivers/${driverId}/location`,
+    );
+  } catch {
+    return null;
+  }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Suscripciones (polling REST; Express no expone Realtime)                    */
+/* -------------------------------------------------------------------------- */
 
 export interface OrderSubscription {
   unsubscribe: () => void;
 }
 
-/** Suscripción Realtime a los cambios de un pedido. */
+const ORDER_POLL_MS = 5_000;
+const DRIVER_POLL_MS = 10_000;
+
+/** Polling de un pedido para reemplazar el Realtime de Supabase. */
 export function subscribeToOrder(
   orderId: string,
   onChange: (order: OrderRow) => void,
 ): OrderSubscription {
-  const channel = supabase
-    .channel(`order:${orderId}`)
-    .on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },
-      (payload) => onChange(payload.new as OrderRow),
-    )
-    .subscribe();
+  let active = true;
+
+  const tick = async () => {
+    if (!active) return;
+    try {
+      const order = await fetchApiOrder(orderId);
+      if (active && order) onChange(mapApiOrder(order));
+    } catch {
+      // El hook principal ya muestra el error de carga; ignoramos fallos de polling.
+    }
+  };
+
+  const timer = setInterval(() => {
+    void tick();
+  }, ORDER_POLL_MS);
 
   return {
     unsubscribe: () => {
-      void supabase.removeChannel(channel);
+      active = false;
+      clearInterval(timer);
     },
   };
 }
 
-/** Suscripción Realtime a la ubicación del repartidor asignado. */
+/** Polling de la ubicación del repartidor para reemplazar el Realtime de Supabase. */
 export function subscribeToDriverLocation(driverId: string, onChange: () => void): OrderSubscription {
-  const channel = supabase
-    .channel(`driver-location:${driverId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'driver_locations',
-        filter: `driver_id=eq.${driverId}`,
-      },
-      () => onChange(),
-    )
-    .subscribe();
+  let active = true;
+
+  const timer = setInterval(() => {
+    if (active) onChange();
+  }, DRIVER_POLL_MS);
 
   return {
     unsubscribe: () => {
-      void supabase.removeChannel(channel);
+      active = false;
+      clearInterval(timer);
     },
   };
 }

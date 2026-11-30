@@ -14,7 +14,7 @@ export default function ClientProfileScreen() {
 
   const onSignOut = async () => {
     await signOut();
-    router.replace('/login');
+    router.replace('/role-select');
   };
 
   const initials = (profile?.full_name ?? '?')

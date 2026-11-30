@@ -1,46 +1,46 @@
-import { formatMoney, type ProductCategoryRow, type ProductRow } from "@pedidos-ya/shared";
+import { formatMoney, type StoreProduct, type StoreSummary } from "@pedidos-ya/shared";
 import Link from "next/link";
 
 import { ProductForm } from "@/components/products/ProductForm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { api, buildQuery, errorMessage } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/staff";
 
 import {
-  createCategory,
   createProduct,
   deleteProduct,
   toggleProductAvailability,
 } from "./actions";
 
-interface ProductWithMerchant extends ProductRow {
-  merchant: { name: string } | null;
-}
-
-export default async function ProductsPage() {
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const params = await searchParams;
   const ctx = await requireStaff();
 
-  let productQuery = ctx.supabase
-    .from("products")
-    .select("*, merchant:merchants(name)")
-    .order("name", { ascending: true });
+  let products: StoreProduct[] = [];
+  let stores: StoreSummary[] = [];
+  let loadError: string | null = null;
 
-  let categoryQuery = ctx.supabase
-    .from("product_categories")
-    .select("*")
-    .order("sort_order", { ascending: true });
-
-  if (ctx.merchantId) {
-    productQuery = productQuery.eq("merchant_id", ctx.merchantId);
-    categoryQuery = categoryQuery.eq("merchant_id", ctx.merchantId);
+  try {
+    if (ctx.isAdmin) {
+      [products, stores] = await Promise.all([
+        api.get<StoreProduct[]>(`/api/products${buildQuery({ all: 1 })}`),
+        api.get<StoreSummary[]>(`/api/stores${buildQuery({ include_closed: 1 })}`),
+      ]);
+    } else if (ctx.merchantId) {
+      products = await api.get<StoreProduct[]>(
+        `/api/stores/${ctx.merchantId}/products${buildQuery({ all: 1 })}`,
+      );
+    }
+  } catch (error) {
+    loadError = errorMessage(error);
   }
 
-  const [{ data: products }, { data: categories }] = await Promise.all([
-    productQuery.returns<ProductWithMerchant[]>(),
-    categoryQuery.returns<ProductCategoryRow[]>(),
-  ]);
-
-  const categoryMap = new Map((categories ?? []).map((category) => [category.id, category.name]));
+  const storeNames = new Map(stores.map((store) => [store.id, store.name]));
 
   return (
     <div>
@@ -49,9 +49,21 @@ export default async function ProductsPage() {
         description={
           ctx.isAdmin
             ? "Catálogo de todos los comercios (solo lectura)."
-            : "Gestioná precios, disponibilidad y categorías de tu menú."
+            : "Gestioná precios, disponibilidad y fotos de tu menú."
         }
       />
+
+      {params.error ? (
+        <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {params.error}
+        </p>
+      ) : null}
+
+      {loadError ? (
+        <p className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {loadError}
+        </p>
+      ) : null}
 
       {ctx.isAdmin ? (
         <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
@@ -65,16 +77,21 @@ export default async function ProductsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {(products ?? []).map((product) => (
+              {products.map((product) => (
                 <tr key={product.id}>
                   <td className="px-4 py-3 font-medium text-neutral-800">{product.name}</td>
-                  <td className="px-4 py-3 text-neutral-600">{product.merchant?.name ?? "—"}</td>
+                  <td className="px-4 py-3 text-neutral-600">
+                    {storeNames.get(product.store_id) ?? "—"}
+                  </td>
                   <td className="px-4 py-3 text-neutral-600">{product.is_available ? "Sí" : "No"}</td>
                   <td className="px-4 py-3 text-right">{formatMoney(Number(product.price))}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {products.length === 0 && !loadError ? (
+            <p className="p-6 text-sm text-neutral-500">Todavía no hay productos cargados.</p>
+          ) : null}
         </div>
       ) : !ctx.merchantId ? (
         <EmptyState
@@ -84,7 +101,7 @@ export default async function ProductsPage() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-3">
           <section className="lg:col-span-2">
-            {(products ?? []).length === 0 ? (
+            {products.length === 0 ? (
               <EmptyState
                 title="Todavía no hay productos"
                 description="Creá tu primer producto con el formulario de la derecha."
@@ -95,14 +112,13 @@ export default async function ProductsPage() {
                   <thead className="bg-neutral-50 text-xs uppercase tracking-wide text-neutral-500">
                     <tr>
                       <th className="px-4 py-3 font-medium">Producto</th>
-                      <th className="px-4 py-3 font-medium">Categoría</th>
                       <th className="px-4 py-3 font-medium">Estado</th>
                       <th className="px-4 py-3 text-right font-medium">Precio</th>
                       <th className="px-4 py-3 text-right font-medium">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
-                    {(products ?? []).map((product) => (
+                    {products.map((product) => (
                       <tr key={product.id}>
                         <td className="px-4 py-3">
                           <p className="font-medium text-neutral-800">{product.name}</p>
@@ -111,9 +127,6 @@ export default async function ProductsPage() {
                               {product.description}
                             </p>
                           ) : null}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-neutral-600">
-                          {product.category_id ? categoryMap.get(product.category_id) ?? "—" : "—"}
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -162,41 +175,12 @@ export default async function ProductsPage() {
             )}
           </section>
 
-          <section className="space-y-5">
+          <section>
             <div className="rounded-2xl border border-neutral-200 bg-white p-5">
               <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-neutral-500">
                 Nuevo producto
               </h2>
-              <ProductForm
-                action={createProduct}
-                categories={categories ?? []}
-                submitLabel="Crear producto"
-              />
-            </div>
-
-            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
-                Categorías
-              </h2>
-              <ul className="mb-3 space-y-1 text-sm text-neutral-700">
-                {(categories ?? []).map((category) => (
-                  <li key={category.id}>· {category.name}</li>
-                ))}
-                {(categories ?? []).length === 0 ? (
-                  <li className="text-neutral-400">Sin categorías todavía.</li>
-                ) : null}
-              </ul>
-              <form action={createCategory} className="flex gap-2">
-                <input
-                  name="name"
-                  required
-                  placeholder="Ej: Bebidas"
-                  className="min-w-0 flex-1 rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-brand-500"
-                />
-                <button className="rounded-xl bg-neutral-900 px-3 py-2 text-xs font-semibold text-white hover:bg-neutral-800">
-                  Agregar
-                </button>
-              </form>
+              <ProductForm action={createProduct} submitLabel="Crear producto" />
             </div>
           </section>
         </div>

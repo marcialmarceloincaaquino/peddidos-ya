@@ -1,30 +1,39 @@
 import {
   PAYMENT_METHOD_LABELS,
-  PAYMENT_STATUS_LABELS,
   buildOrderTimeline,
+  findLallaguaZone,
   formatMoney,
   isFinalStatus,
-  type OrderItemRow,
-  type OrderRow,
+  roundMoney,
+  type ApiOrder,
+  type ApiUser,
 } from "@pedidos-ya/shared";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { api, errorMessage } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/staff";
 
 import { updateOrderStatus } from "../actions";
 
-interface OrderDetail extends OrderRow {
-  customer: { id: string; full_name: string; phone: string | null } | null;
-  merchant: { id: string; name: string; address_line: string; phone: string | null } | null;
-  driver: { id: string; full_name: string; phone: string | null } | null;
-  order_items: OrderItemRow[];
+interface OrderDetail extends ApiOrder {
+  customer: ApiUser | null;
+  driver: ApiUser | null;
 }
 
 const buttonBase =
   "rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-60";
+
+async function findUser(userId: string | null): Promise<ApiUser | null> {
+  if (!userId) return null;
+  try {
+    return await api.get<ApiUser>(`/api/users/${userId}`);
+  } catch {
+    return null;
+  }
+}
 
 export default async function OrderDetailPage({
   params,
@@ -37,31 +46,41 @@ export default async function OrderDetailPage({
   const feedback = await searchParams;
   const ctx = await requireStaff();
 
-  const { data, error } = await ctx.supabase
-    .from("orders")
-    .select(
-      "*, customer:profiles!orders_customer_id_fkey(id,full_name,phone), merchant:merchants(id,name,address_line,phone), driver:profiles!orders_driver_id_fkey(id,full_name,phone), order_items(*)",
-    )
-    .eq("id", id)
-    .maybeSingle()
-    .returns<OrderDetail | null>();
+  let data: ApiOrder | null = null;
+  let loadError: string | null = null;
 
-  if (error) {
+  try {
+    data = await api.get<ApiOrder>(`/api/orders/${id}`);
+  } catch (error) {
+    loadError = errorMessage(error);
+  }
+
+  if (loadError) {
     return (
       <div>
         <PageHeader title="Pedido" />
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error.message}
+          {loadError}
         </p>
       </div>
     );
   }
 
   if (!data) notFound();
+  if (!ctx.isAdmin && (!ctx.merchantId || data.store_id !== ctx.merchantId)) notFound();
 
-  const order = data;
+  const [customer, driver] = await Promise.all([
+    findUser(data.customer_id),
+    findUser(data.driver_id),
+  ]);
+  const order: OrderDetail = { ...data, customer, driver };
+
   const final = isFinalStatus(order.status);
   const timeline = buildOrderTimeline(order.status);
+  const changeAmount =
+    order.payment_method === "efectivo" && order.cash_tendered != null
+      ? roundMoney(Math.max(0, Number(order.cash_tendered) - Number(order.total)))
+      : null;
 
   return (
     <div>
@@ -71,8 +90,8 @@ export default async function OrderDetailPage({
 
       <div className="mt-3">
         <PageHeader
-          title={`Pedido #${order.code}`}
-          description={new Date(order.created_at).toLocaleString("es-PY")}
+          title={`Pedido #${order.id.slice(0, 8).toUpperCase()}`}
+          description={new Date(order.created_at).toLocaleString("es-BO")}
         >
           <StatusBadge status={order.status} />
         </PageHeader>
@@ -96,7 +115,7 @@ export default async function OrderDetailPage({
           </h2>
           <table className="mt-3 w-full text-left text-sm">
             <tbody className="divide-y divide-neutral-100">
-              {order.order_items.map((item) => (
+              {order.items.map((item) => (
                 <tr key={item.id}>
                   <td className="py-2.5">
                     <span className="font-medium text-neutral-800">{item.quantity}×</span>{" "}
@@ -126,16 +145,16 @@ export default async function OrderDetailPage({
               <dt>Total</dt>
               <dd>{formatMoney(Number(order.total))}</dd>
             </div>
-            {order.payment_method === "efectivo" && order.cash_received != null ? (
+            {order.payment_method === "efectivo" && order.cash_tendered != null ? (
               <>
                 <div className="flex justify-between pt-2">
                   <dt className="text-neutral-500">Paga con</dt>
-                  <dd>{formatMoney(Number(order.cash_received))}</dd>
+                  <dd>{formatMoney(Number(order.cash_tendered))}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-neutral-500">Cambio</dt>
                   <dd className="font-semibold text-emerald-700">
-                    {formatMoney(Number(order.change_amount ?? 0))}
+                    {formatMoney(Number(changeAmount ?? 0))}
                   </dd>
                 </div>
               </>
@@ -149,15 +168,19 @@ export default async function OrderDetailPage({
               Cliente
             </h2>
             <p className="mt-2 font-medium text-neutral-900">
-              {order.customer?.full_name ?? "—"}
+              {order.customer?.full_name ?? order.customer_name ?? "—"}
             </p>
-            <p className="text-sm text-neutral-500">{order.customer?.phone ?? "Sin teléfono"}</p>
-            <p className="mt-3 text-sm text-neutral-700">{order.delivery_address_line}</p>
+            <p className="text-sm text-neutral-500">
+              {order.customer?.phone ?? "Sin teléfono"}
+            </p>
+            {order.delivery_zone ? (
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-brand-700">
+                {findLallaguaZone(order.delivery_zone)?.label ?? order.delivery_zone}
+              </p>
+            ) : null}
+            <p className="mt-2 text-sm text-neutral-700">{order.delivery_address}</p>
             {order.delivery_reference ? (
               <p className="text-sm text-neutral-500">{order.delivery_reference}</p>
-            ) : null}
-            {order.notes ? (
-              <p className="mt-2 text-sm text-neutral-500">Nota: {order.notes}</p>
             ) : null}
           </div>
 
@@ -168,35 +191,24 @@ export default async function OrderDetailPage({
             <p className="mt-2 text-sm text-neutral-800">
               {PAYMENT_METHOD_LABELS[order.payment_method]}
             </p>
-            <p className="text-sm text-neutral-500">
-              {PAYMENT_STATUS_LABELS[order.payment_status]}
-            </p>
-            {order.payment_proof_url ? (
-              <p className="mt-2 break-all text-xs text-neutral-500">
-                Comprobante: {order.payment_proof_url}
-              </p>
-            ) : null}
-
-            {order.payment_method === "qr" &&
-            order.payment_status === "pendiente" &&
-            !final ? (
-              <div className="mt-3 flex gap-2">
-                <form action={updateOrderStatus}>
-                  <input type="hidden" name="orderId" value={order.id} />
-                  <input type="hidden" name="action" value="approve-payment" />
-                  <button className={`${buttonBase} bg-emerald-600 text-white hover:bg-emerald-700`}>
-                    Aprobar pago
-                  </button>
-                </form>
-                <form action={updateOrderStatus}>
-                  <input type="hidden" name="orderId" value={order.id} />
-                  <input type="hidden" name="action" value="reject-payment" />
-                  <button className={`${buttonBase} border border-red-200 text-red-700 hover:bg-red-50`}>
-                    Rechazar
-                  </button>
-                </form>
-              </div>
-            ) : null}
+            {order.payment_method === "qr" ? (
+              order.qr_receipt_url ? (
+                <a
+                  href={order.qr_receipt_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-block break-all text-xs font-medium text-brand-700 hover:underline"
+                >
+                  Ver comprobante QR
+                </a>
+              ) : (
+                <p className="mt-2 text-xs text-neutral-500">
+                  El cliente todavía no adjuntó comprobante.
+                </p>
+              )
+            ) : (
+              <p className="mt-2 text-xs text-neutral-500">Pago contra entrega.</p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-neutral-200 bg-white p-5">
@@ -204,7 +216,7 @@ export default async function OrderDetailPage({
               Repartidor
             </h2>
             <p className="mt-2 text-sm text-neutral-800">
-              {order.driver?.full_name ?? "Sin asignar"}
+              {order.driver?.full_name ?? order.driver_name ?? "Sin asignar"}
             </p>
             {order.driver?.phone ? (
               <p className="text-sm text-neutral-500">{order.driver.phone}</p>

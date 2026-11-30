@@ -1,9 +1,11 @@
 "use server";
 
+import type { LoginResult } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
 
+import { ApiError, api, errorMessage } from "@/lib/api";
 import type { FormState } from "@/lib/form-state";
-import { createClient } from "@/lib/supabase/server";
+import { writeStaffSession } from "@/lib/auth/session";
 
 export async function login(_previous: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim();
@@ -13,11 +15,19 @@ export async function login(_previous: FormState, formData: FormData): Promise<F
     return { error: "Ingresá tu email y contraseña." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  try {
+    const { user } = await api.post<LoginResult>("/api/auth/login", { email, password });
 
-  if (error) {
-    return { error: "Email o contraseña incorrectos." };
+    if (user.role !== "comercio" && user.role !== "admin") {
+      return { error: "Tu cuenta no tiene acceso a este panel." };
+    }
+
+    await writeStaffSession(user);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return { error: "Email o contraseña incorrectos." };
+    }
+    return { error: errorMessage(error) };
   }
 
   redirect("/dashboard");

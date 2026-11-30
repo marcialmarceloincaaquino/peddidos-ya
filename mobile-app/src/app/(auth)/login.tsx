@@ -32,11 +32,6 @@ export default function LoginScreen() {
     }
   };
 
-  const fillDemo = () => {
-    setEmail('cliente@pedidosya.local');
-    setPassword('Demo1234!');
-  };
-
   return (
     <Screen scroll>
       <View className="px-6 pt-12">
@@ -65,25 +60,31 @@ export default function LoginScreen() {
 
           {error ? <Text className="mb-3 text-sm text-red-600">{error}</Text> : null}
 
-          <Button title="Ingresar" onPress={onSubmit} loading={loading} />
+          <Button title="Ingresar" onPress={() => void onSubmit()} loading={loading} />
 
-          <Pressable onPress={fillDemo} className="mt-4">
+          <Pressable
+            onPress={() => {
+              setEmail('cliente@demo.local');
+              setPassword('demo1234');
+            }}
+            className="mt-4"
+          >
             <Text className="text-center text-sm text-brand-600">
               Usar credenciales demo (cliente)
             </Text>
           </Pressable>
 
-          <Link href="/register" asChild>
+          <Link href="/role-select" asChild>
             <Pressable className="mt-8">
               <Text className="text-center text-sm text-neutral-600">
-                ¿No tienes cuenta?{' '}
-                <Text className="font-semibold text-brand-600">Regístrate</Text>
+                Volver a elegir rol
               </Text>
             </Pressable>
           </Link>
 
           <Text className="mt-8 text-center text-xs text-neutral-400">
-            Repartidor demo: repartidor@pedidosya.local · Comercio y admin usan el panel web.
+            Usuarios demo: cliente@demo.local · repartidor@demo.local{'\n'}
+            Contraseña: demo1234
           </Text>
         </View>
       </View>

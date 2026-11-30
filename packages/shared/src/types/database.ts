@@ -59,6 +59,7 @@ type MerchantInsert = {
   latitude: number;
   longitude: number;
   delivery_radius_meters?: number;
+  qr_image_url?: string | null;
   is_active?: boolean;
   rating?: number;
   created_at?: string;
@@ -115,6 +116,7 @@ type OrderInsert = {
   change_amount?: number | null;
   delivery_address_line: string;
   delivery_reference?: string | null;
+  delivery_zone?: string | null;
   delivery_latitude: number;
   delivery_longitude: number;
   notes?: string | null;
