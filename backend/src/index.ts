@@ -1,9 +1,8 @@
-import { createApp } from './app';
+import app from './app';
 import { env } from './config/env';
 import { pool } from './db/pool';
 
-export const app = createApp();
-
+export { app };
 export default app;
 
 if (!process.env.VERCEL) {

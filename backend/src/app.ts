@@ -27,7 +27,7 @@ export function createApp(): express.Express {
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/', (_req, res) => {
-    res.status(200).json({ ok: true, message: 'API Pedidos Llallagua funcionando' });
+    res.json({ ok: true, message: 'API Llallagua activa' });
   });
 
   app.get(
@@ -50,3 +50,9 @@ export function createApp(): express.Express {
 
   return app;
 }
+
+// Instancia única usada por el servidor local (`src/index.ts`) y por el
+// handler serverless de Vercel (`api/index.js`, generado con esbuild).
+export const app = createApp();
+
+export default app;
