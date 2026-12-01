@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { loadStoredApiBaseUrl } from '@/lib/apiBaseUrl';
 import { useAuthStore } from '@/stores/authStore';
 
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -20,7 +21,11 @@ export default function RootLayout() {
   const initialize = useAuthStore((state) => state.initialize);
 
   useEffect(() => {
-    void initialize();
+    void (async () => {
+      // La URL manual (si existe) debe estar lista antes de la primera petición.
+      await loadStoredApiBaseUrl();
+      await initialize();
+    })();
   }, [initialize]);
 
   useEffect(() => {

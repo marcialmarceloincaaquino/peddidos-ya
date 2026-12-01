@@ -13,7 +13,7 @@
     "db:push": "supabase db push",
     "db:diff": "supabase db diff",
     "db:types": "supabase gen types typescript --local > src/types/database.generated.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.api.json",
     "lint": "echo \"(backend) lint pendiente: usa sqlfluff si se agrega\""
   },
   "dependencies": {

@@ -1,8 +1,9 @@
 import { Router } from 'express';
+import type { Response } from 'express';
 import { z } from 'zod';
 
 import { asyncHandler } from '../http/async-handler';
-import { badRequest, notFound } from '../http/errors';
+import { badRequest, HttpError, notFound } from '../http/errors';
 import { parseBody, parseQuery } from '../http/validate';
 import {
   findStoreById,
@@ -52,15 +53,33 @@ const updateQrSchema = z.object({
 
 export const storesRouter = Router();
 
+/**
+ * Registra el error real de la consulta SQL y devuelve su mensaje exacto.
+ * Se usa en los handlers que dependen de la base de datos para no ocultar
+ * fallos de PostGIS/permisos detrás de un genérico "Error interno".
+ */
+function sendStoresDbError(res: Response, error: unknown): void {
+  console.error('ERROR_DB_STORES:', error);
+  res.status(500).json({
+    ok: false,
+    error: error instanceof Error ? error.message : String(error),
+  });
+}
+
 storesRouter.get(
   '/',
   asyncHandler(async (req, res) => {
     const query = parseQuery(listQuerySchema, req.query);
-    const stores = await listStores({
-      ownerId: query.owner_id,
-      includeClosed: query.include_closed,
-    });
-    res.json(stores);
+
+    try {
+      const stores = await listStores({
+        ownerId: query.owner_id,
+        includeClosed: query.include_closed,
+      });
+      res.json(stores);
+    } catch (error) {
+      sendStoresDbError(res, error);
+    }
   }),
 );
 
@@ -70,10 +89,15 @@ storesRouter.get(
     const parsed = storeIdSchema.safeParse(req.params.id);
     if (!parsed.success) throw badRequest('Id de comercio inválido.');
 
-    const store = await findStoreById(parsed.data);
-    if (!store) throw notFound('El comercio no existe.');
+    try {
+      const store = await findStoreById(parsed.data);
+      if (!store) throw notFound('El comercio no existe.');
 
-    res.json(store);
+      res.json(store);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      sendStoresDbError(res, error);
+    }
   }),
 );
 
@@ -85,11 +109,16 @@ storesRouter.get(
 
     const query = parseQuery(productsQuerySchema, req.query);
 
-    const store = await findStoreById(parsed.data);
-    if (!store) throw notFound('El comercio no existe.');
+    try {
+      const store = await findStoreById(parsed.data);
+      if (!store) throw notFound('El comercio no existe.');
 
-    const products = await listStoreProducts(parsed.data, query.all);
-    res.json(products);
+      const products = await listStoreProducts(parsed.data, query.all);
+      res.json(products);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      sendStoresDbError(res, error);
+    }
   }),
 );
 
@@ -100,10 +129,16 @@ storesRouter.patch(
     if (!parsed.success) throw badRequest('Id de comercio inválido.');
 
     const input = parseBody(updateStoreSchema, req.body);
-    const store = await updateStore(parsed.data, input);
-    if (!store) throw notFound('El comercio no existe.');
 
-    res.json(store);
+    try {
+      const store = await updateStore(parsed.data, input);
+      if (!store) throw notFound('El comercio no existe.');
+
+      res.json(store);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      sendStoresDbError(res, error);
+    }
   }),
 );
 
@@ -114,9 +149,15 @@ storesRouter.patch(
     if (!parsed.success) throw badRequest('Id de comercio inválido.');
 
     const input = parseBody(updateQrSchema, req.body);
-    const store = await updateStoreQr(parsed.data, input.qr_image_url);
-    if (!store) throw notFound('El comercio no existe.');
 
-    res.json(store);
+    try {
+      const store = await updateStoreQr(parsed.data, input.qr_image_url);
+      if (!store) throw notFound('El comercio no existe.');
+
+      res.json(store);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      sendStoresDbError(res, error);
+    }
   }),
 );

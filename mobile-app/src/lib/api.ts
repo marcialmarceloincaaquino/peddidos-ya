@@ -1,4 +1,4 @@
-import { apiBaseUrl } from './env';
+import { getApiBaseUrl } from './apiBaseUrl';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -20,6 +20,7 @@ interface ApiErrorPayload {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const apiBaseUrl = getApiBaseUrl();
   let response: Response;
 
   try {

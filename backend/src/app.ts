@@ -17,13 +17,17 @@ export function createApp(): express.Express {
 
   app.use(
     cors({
-      origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((v) => v.trim()),
+      // En producción el API debe aceptar la app móvil y el panel web, que
+      // pueden vivir en dominios distintos (o en un build nativo sin origen).
+      origin: env.CORS_ORIGIN === '*' ? '*' : env.CORS_ORIGIN.split(',').map((v) => v.trim()),
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     }),
   );
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/', (_req, res) => {
-    res.json({ status: 'ok', message: 'API Pedidos Llallagua activa' });
+    res.status(200).json({ ok: true, message: 'API Pedidos Llallagua funcionando' });
   });
 
   app.get(

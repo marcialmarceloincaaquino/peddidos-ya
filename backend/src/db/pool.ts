@@ -20,12 +20,14 @@ export function isLocalDatabase(databaseUrl: string): boolean {
   return LOCAL_HOSTNAMES.has(hostname) || hostname.endsWith('.localhost');
 }
 
+const useSsl = env.NODE_ENV === 'production' || !isLocalDatabase(env.DATABASE_URL);
+
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
-  ...(isLocalDatabase(env.DATABASE_URL) ? {} : { ssl: { rejectUnauthorized: false } }),
+  ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 pool.on('error', (error) => {
