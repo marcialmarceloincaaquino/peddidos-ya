@@ -3,7 +3,7 @@
 import type { ApiUser, LoginResult } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
 
-import { ApiError, api, apiErrorMessage } from "@/lib/api";
+import { api, describeApiFailure } from "@/lib/api";
 import type { FormState } from "@/lib/form-state";
 import { writeStaffSession } from "@/lib/auth/session";
 
@@ -49,7 +49,7 @@ export async function login(_previous: FormState, formData: FormData): Promise<F
 
   try {
     // `/api/auth/login` es la ruta exacta del backend (`app.use('/api/auth')` + `/login`).
-    const { ok, data } = await api.postResult<LoginPayload>("/api/auth/login", {
+    const { ok, status, data } = await api.postResult<LoginPayload>("/api/auth/login", {
       email,
       password,
     });
@@ -59,7 +59,7 @@ export async function login(_previous: FormState, formData: FormData): Promise<F
     // Nunca leer `user.role` sin validar: el backend puede devolver un error o
     // una respuesta no JSON (proxy, HTML, etc.) que antes rompía con un TypeError.
     if (!ok || !user) {
-      return { error: apiErrorMessage(data, LOGIN_ERROR) };
+      return { error: describeApiFailure(status, data, LOGIN_ERROR) };
     }
 
     if (user.role !== "comercio" && user.role !== "admin") {
@@ -68,10 +68,14 @@ export async function login(_previous: FormState, formData: FormData): Promise<F
 
     await writeStaffSession(user);
   } catch (error) {
-    if (error instanceof ApiError) {
-      return { error: error.message || LOGIN_ERROR };
-    }
-    return { error: apiErrorMessage(error, LOGIN_ERROR) };
+    // Se devuelve el mensaje técnico real (`Error: ...`) para diagnosticar en
+    // producción: URL del API, TLS/DNS, cookie, etc.
+    const detail =
+      error instanceof Error ? error.message : String(error ?? "");
+
+    console.error("[web-admin] Error en login:", error);
+
+    return { error: `Error: ${detail || LOGIN_ERROR}` };
   }
 
   // `/` es el tablero principal: la página raíz reenvía a `/dashboard`

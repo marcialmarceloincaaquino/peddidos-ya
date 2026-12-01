@@ -3,10 +3,47 @@
  * Funciona tanto en Server Components / Server Actions como en el navegador.
  */
 
-const rawBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000").trim();
+/** Backend REST desplegado. Se usa cuando no hay URL configurada o es local en producción. */
+const PRODUCTION_API_URL = "https://peddidos-ya.vercel.app";
 
-/** Sin barras finales: `https://api.example.com/` y `https://api.example.com///` son iguales. */
-export const apiBaseUrl = rawBaseUrl.replace(/\/+$/, "");
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0"]);
+
+function isLocalUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    return LOCAL_HOSTNAMES.has(hostname) || hostname.endsWith(".localhost");
+  } catch {
+    // URLs sin esquema: comprobación por texto, igual que en el backend.
+    return url.includes("localhost") || url.includes("127.0.0.1");
+  }
+}
+
+/**
+ * Resuelve la URL del backend.
+ *
+ * `NEXT_PUBLIC_API_URL` se inlinea en tiempo de build, así que en Vercel puede
+ * quedar con el valor de desarrollo (`http://localhost:4000`) o sin definir, y
+ * el fetch del Server Action falla dentro de la función serverless. `API_URL`
+ * (sin prefijo público) permite configurar la URL real solo en el servidor.
+ */
+function resolveApiBaseUrl(): string {
+  const configured = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "").trim();
+  const isProduction = process.env.NODE_ENV === "production";
+
+  let url = configured || (isProduction ? PRODUCTION_API_URL : "http://localhost:4000");
+
+  if (isProduction && isLocalUrl(url)) {
+    console.warn(
+      `[web-admin] API_URL/NEXT_PUBLIC_API_URL apunta a ${url} en producción; se usará ${PRODUCTION_API_URL}.`,
+    );
+    url = PRODUCTION_API_URL;
+  }
+
+  /** Sin barras finales: `https://api.example.com/` y `https://api.example.com///` son iguales. */
+  return url.replace(/\/+$/, "");
+}
+
+export const apiBaseUrl = resolveApiBaseUrl();
 
 export class ApiError extends Error {
   readonly status: number;
@@ -51,6 +88,28 @@ export function apiErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Recorta un cuerpo grande (HTML de un proxy, una página de error, etc.). */
+function snippet(value: string, max = 180): string {
+  const clean = value.replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
+/**
+ * Mensaje técnico de una respuesta fallida. Si el cuerpo no trae
+ * `error`/`message` (por ejemplo HTML de un 404 de Next), incluye el status y
+ * el inicio del cuerpo para poder diagnosticar en producción.
+ */
+export function describeApiFailure(status: number, payload: unknown, fallback: string): string {
+  const message = apiErrorMessage(payload, "");
+  if (message) return message;
+
+  if (typeof payload === "string" && payload.trim()) {
+    return `${fallback} (HTTP ${status}: ${snippet(payload)})`;
+  }
+
+  return `${fallback} (HTTP ${status})`;
+}
+
 function readErrorDetails(payload: unknown): unknown {
   if (payload && typeof payload === "object") {
     const body = payload as ApiErrorPayload;
@@ -72,10 +131,12 @@ async function send(path: string, init: RequestInit = {}): Promise<ApiResult<unk
         ...init.headers,
       },
     });
-  } catch {
+  } catch (err) {
+    // El detalle real (DNS, TLS, ECONNREFUSED, timeout…) es clave en producción.
+    const detail = err instanceof Error ? err.message : String(err);
     throw new ApiError(
       0,
-      `No se pudo conectar con el servidor (${apiBaseUrl}). ¿Está corriendo "npm run dev:backend"?`,
+      `No se pudo conectar con el servidor (${apiBaseUrl}): ${detail}. ¿Está corriendo "npm run dev:backend"?`,
     );
   }
 
@@ -104,7 +165,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!ok) {
     throw new ApiError(
       status,
-      apiErrorMessage(data, `La solicitud falló (${status}).`),
+      describeApiFailure(status, data, "La solicitud falló"),
       readErrorDetails(data),
     );
   }
