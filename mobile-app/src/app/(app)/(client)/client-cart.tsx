@@ -23,6 +23,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { createOrder } from '@/services/api/orders';
+import { loadDeliveryPreference, saveDeliveryPreference } from '@/services/deliveryPreferences';
 import { useAuthStore } from '@/stores/authStore';
 import { cartItemCount, cartSubtotal, useCartStore } from '@/stores/cartStore';
 
@@ -54,6 +55,22 @@ export default function CartScreen() {
   const selectedZone = LALLAGUA_ZONES.find((zone) => zone.id === zoneId) ?? LALLAGUA_ZONES[0];
 
   /** Al entrar al carrito pedimos permiso y centramos el pin en el GPS real. */
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const preference = await loadDeliveryPreference();
+      if (!preference || cancelled) return;
+
+      setAddress(preference.address);
+      setReference(preference.reference);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -214,6 +231,13 @@ export default function CartScreen() {
 
       // Vaciamos el carrito en cuanto el servidor confirma la creación (200/201).
       clearCart();
+
+      // Recordamos la dirección para autocompletar el próximo pedido.
+      await saveDeliveryPreference({
+        address: address.trim(),
+        reference: reference.trim(),
+        zoneId,
+      });
 
       // `refresh` fuerza a la pestaña de pedidos a volver a consultar el API.
       router.replace({

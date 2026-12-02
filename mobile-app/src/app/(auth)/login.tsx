@@ -16,7 +16,7 @@ export default function LoginScreen() {
 
   const onSubmit = async () => {
     if (!email.trim() || !password) {
-      setError('Ingresa tu email y contraseña.');
+      setError('Ingresa tu correo y contraseña.');
       return;
     }
 
@@ -37,55 +37,41 @@ export default function LoginScreen() {
       <View className="px-6 pt-12">
         <Text className="text-3xl font-bold text-neutral-900">Pedidos Ya</Text>
         <Text className="mt-2 text-base text-neutral-500">
-          Inicia sesión para pedir o repartir en tu ciudad.
+          Pedí a domicilio en Llallagua.
         </Text>
 
         <View className="mt-8">
           <TextField
-            label="Email"
+            label="Correo electrónico"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
             autoComplete="email"
+            autoCorrect={false}
             keyboardType="email-address"
-            placeholder="tu@email.com"
+            placeholder="tu@correo.com"
           />
           <TextField
             label="Contraseña"
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            autoComplete="password"
             placeholder="••••••••"
           />
 
           {error ? <Text className="mb-3 text-sm text-red-600">{error}</Text> : null}
 
-          <Button title="Ingresar" onPress={() => void onSubmit()} loading={loading} />
+          <Button title="Iniciar sesión" onPress={() => void onSubmit()} loading={loading} />
 
-          <Pressable
-            onPress={() => {
-              setEmail('cliente@demo.local');
-              setPassword('demo1234');
-            }}
-            className="mt-4"
-          >
-            <Text className="text-center text-sm text-brand-600">
-              Usar credenciales demo (cliente)
-            </Text>
-          </Pressable>
-
-          <Link href="/role-select" asChild>
-            <Pressable className="mt-8">
+          <Link href="/register" asChild>
+            <Pressable className="mt-6">
               <Text className="text-center text-sm text-neutral-600">
-                Volver a elegir rol
+                ¿No tenés cuenta?{' '}
+                <Text className="font-semibold text-brand-600">Crear cuenta nueva</Text>
               </Text>
             </Pressable>
           </Link>
-
-          <Text className="mt-8 text-center text-xs text-neutral-400">
-            Usuarios demo: cliente@demo.local · repartidor@demo.local{'\n'}
-            Contraseña: demo1234
-          </Text>
         </View>
       </View>
     </Screen>

@@ -1,6 +1,6 @@
 import type { OrderStatus } from '../domain/order-status';
 import type { PaymentMethod } from '../domain/payment';
-import type { UserRole } from '../domain/user-role';
+import type { SelfSignupRole, UserRole } from '../domain/user-role';
 import type { VehicleType } from './models';
 
 /**
@@ -24,6 +24,17 @@ export interface LoginInput {
 export interface LoginResult {
   user: ApiUser;
 }
+
+export interface ApiRegisterInput {
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  password: string;
+  /** La app de clientes siempre envía `cliente`. */
+  role?: SelfSignupRole;
+}
+
+export type RegisterResult = LoginResult;
 
 export interface StoreSummary {
   id: string;

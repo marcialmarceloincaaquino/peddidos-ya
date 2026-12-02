@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ApiUser, SelfSignupRole } from '@pedidos-ya/shared';
 import { create } from 'zustand';
 
-import { loginWithPassword } from '@/services/api/auth';
+import { loginWithPassword, registerCustomer } from '@/services/api/auth';
 
 export type AuthStatus = 'initializing' | 'authenticated' | 'unauthenticated';
 
@@ -74,10 +74,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ status: 'authenticated', session: { user }, profile: user });
   },
 
-  signUp: async () => {
-    throw new Error(
-      'El registro por API todavía no está habilitado. Usa un usuario demo de seed.sql.',
-    );
+  signUp: async (params) => {
+    const { user } = await registerCustomer({
+      full_name: params.fullName.trim(),
+      email: params.email.trim(),
+      phone: params.phone?.trim() || null,
+      password: params.password,
+      role: params.role,
+    });
+
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+    set({ status: 'authenticated', session: { user }, profile: user });
   },
 
   signOut: async () => {

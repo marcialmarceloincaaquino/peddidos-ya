@@ -1,6 +1,6 @@
 {
   "name": "mobile-app",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -10,20 +10,22 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "doctor": "expo-doctor",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:apk": "npx eas-cli@latest build --profile preview --platform android",
+    "build:aab": "npx eas-cli@latest build --profile production --platform android"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "@pedidos-ya/shared": "*",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.119.2",
-    "expo": "~58.1.0",
+    "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-location": "~58.0.24",
-    "expo-router": "~58.0.33",
+    "expo-router": "~58.0.34",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "nativewind": "4.2.7",

@@ -7,6 +7,10 @@ import { useEffect, useRef } from 'react';
 import { Platform, Text, View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
+import { isGoogleMapsConfigured } from '@/lib/env';
+
+import { MapFallback } from './MapFallback';
+
 interface LocationPickerProps {
   value: Coordinates;
   onChange: (coords: Coordinates) => void;
@@ -41,6 +45,17 @@ export function LocationPicker({
     longitude: center?.longitude ?? value.longitude ?? LALLAGUA_CENTER.longitude,
     ...LALLAGUA_MAP_DELTA,
   };
+
+  // En Android sin API key el MapView nativo crashea al montarse.
+  if (Platform.OS === 'android' && !isGoogleMapsConfigured) {
+    return (
+      <MapFallback
+        points={[{ ...value, title: 'Punto de entrega' }]}
+        height={height}
+        hint="Usá el botón de GPS o ajustá la zona; las coordenadas se guardan igual."
+      />
+    );
+  }
 
   return (
     <View className="overflow-hidden rounded-2xl border border-neutral-200" style={{ height }}>

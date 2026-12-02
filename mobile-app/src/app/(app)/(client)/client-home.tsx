@@ -56,15 +56,7 @@ export default function ClientHomeScreen() {
             <Text className="mt-1 text-2xl font-bold text-neutral-900">¿Qué querés comer hoy?</Text>
           </View>
 
-          <View className="flex-row items-center gap-2">
-            <Pressable
-              onPress={() => router.push('/client-profile')}
-              accessibilityLabel="Configuración"
-              className="h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm active:opacity-80"
-            >
-              <Ionicons name="settings-outline" size={21} color="#525252" />
-            </Pressable>
-
+          <View className="flex-row items-center">
             <Pressable
               onPress={() => router.push('/client-cart')}
               accessibilityLabel="Carrito"

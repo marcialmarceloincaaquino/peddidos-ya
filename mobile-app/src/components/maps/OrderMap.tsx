@@ -2,6 +2,10 @@ import { LALLAGUA_CENTER, LALLAGUA_MAP_DELTA } from '@pedidos-ya/shared';
 import { Platform, Text, View } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
+import { isGoogleMapsConfigured } from '@/lib/env';
+
+import { MapFallback } from './MapFallback';
+
 export interface MapPoint {
   latitude: number;
   longitude: number;
@@ -40,6 +44,11 @@ function buildRegion(points: readonly MapPoint[]): Region {
 }
 
 export function OrderMap({ points, height = 220 }: OrderMapProps) {
+  // En Android sin API key el MapView nativo crashea al montarse.
+  if (Platform.OS === 'android' && !isGoogleMapsConfigured) {
+    return <MapFallback points={points} height={height} />;
+  }
+
   return (
     <View className="overflow-hidden rounded-2xl" style={{ height }}>
       <MapView

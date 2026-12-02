@@ -10,10 +10,9 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
-import { fetchOrders, updateOrderStatus } from '@/services/api/orders';
+import { fetchOrders } from '@/services/api/orders';
 import { useAuthStore } from '@/stores/authStore';
 
 export default function ClientOrdersScreen() {
@@ -24,7 +23,6 @@ export default function ClientOrdersScreen() {
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [simulatingId, setSimulatingId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!profile) return;
@@ -44,22 +42,6 @@ export default function ClientOrdersScreen() {
       void refresh();
     }, [refresh, refreshParam]),
   );
-
-  const simulateMerchantReady = async (order: ApiOrder) => {
-    setSimulatingId(order.id);
-    setError(null);
-    try {
-      if (order.status === 'pendiente') {
-        await updateOrderStatus(order.id, { status: 'aceptado' });
-      }
-      await updateOrderStatus(order.id, { status: 'listo_para_recoger' });
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar el pedido.');
-    } finally {
-      setSimulatingId(null);
-    }
-  };
 
   return (
     <Screen scroll>
@@ -88,14 +70,15 @@ export default function ClientOrdersScreen() {
 
         <View className="mt-4">
           {orders.map((order) => {
-            const canSimulate =
-              order.status === 'pendiente' || order.status === 'aceptado';
             const itemCount = order.items.reduce((total, item) => total + item.quantity, 0);
 
             return (
-              <View
+              <Pressable
                 key={order.id}
-                className="mb-3 rounded-2xl border border-neutral-200 bg-white p-4"
+                onPress={() =>
+                  router.push({ pathname: '/order/[id]', params: { id: order.id } })
+                }
+                className="mb-3 rounded-2xl border border-neutral-200 bg-white p-4 active:opacity-80"
               >
                 <View className="flex-row items-start justify-between">
                   <View className="flex-1 pr-3">
@@ -114,22 +97,10 @@ export default function ClientOrdersScreen() {
                 </View>
 
                 <View className="mt-3 flex-row items-center justify-between border-t border-neutral-100 pt-3">
-                  <Text className="text-sm text-neutral-600">
-                    {formatMoney(order.total)}
-                  </Text>
+                  <Text className="text-sm text-neutral-600">{formatMoney(order.total)}</Text>
                   <Text className="text-xs text-neutral-500">{order.delivery_address}</Text>
                 </View>
-
-                {canSimulate ? (
-                  <Button
-                    title="Simular local: pedido listo"
-                    variant="secondary"
-                    loading={simulatingId === order.id}
-                    onPress={() => void simulateMerchantReady(order)}
-                    className="mt-3 py-2"
-                  />
-                ) : null}
-              </View>
+              </Pressable>
             );
           })}
         </View>
