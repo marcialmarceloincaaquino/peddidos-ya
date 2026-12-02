@@ -2,6 +2,7 @@ import {
   PAYMENT_METHOD_LABELS,
   buildOrderTimeline,
   findLallaguaZone,
+  formatDateTime,
   formatMoney,
   isFinalStatus,
   roundMoney,
@@ -91,7 +92,7 @@ export default async function OrderDetailPage({
       <div className="mt-3">
         <PageHeader
           title={`Pedido #${order.id.slice(0, 8).toUpperCase()}`}
-          description={new Date(order.created_at).toLocaleString("es-BO")}
+          description={formatDateTime(order.created_at)}
         >
           <StatusBadge status={order.status} />
         </PageHeader>

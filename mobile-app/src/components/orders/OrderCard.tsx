@@ -1,6 +1,7 @@
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TONE,
+  formatDateTime,
   formatMoney,
   type OrderWithRelations,
 } from '@pedidos-ya/shared';
@@ -14,8 +15,6 @@ interface OrderCardProps {
 }
 
 export function OrderCard({ order, onPress }: OrderCardProps) {
-  const created = new Date(order.created_at);
-
   return (
     <Pressable
       onPress={onPress}
@@ -33,7 +32,7 @@ export function OrderCard({ order, onPress }: OrderCardProps) {
 
       <View className="mt-3 flex-row items-center justify-between">
         <Text className="text-sm text-neutral-500">
-          {created.toLocaleString('es-BO', {
+          {formatDateTime(order.created_at, {
             day: '2-digit',
             month: 'short',
             hour: '2-digit',

@@ -1,4 +1,10 @@
-import { formatMoney, type ApiOrder, type OrderStatus } from "@pedidos-ya/shared";
+import {
+  formatMoney,
+  parseUtcDate,
+  startOfDayInTimeZone,
+  type ApiOrder,
+  type OrderStatus,
+} from "@pedidos-ya/shared";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -32,16 +38,15 @@ export default async function DashboardPage() {
     loadError = errorMessage(error);
   }
 
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = startOfDayInTimeZone();
 
   const pending = orders.filter((order) => order.status === "pendiente").length;
   const active = orders.filter((order) => ACTIVE_STATUSES.includes(order.status)).length;
 
-  const deliveredTodayOrders = orders.filter(
-    (order) =>
-      order.status === "entregado" && new Date(order.created_at) >= startOfDay,
-  );
+  const deliveredTodayOrders = orders.filter((order) => {
+    const createdAt = parseUtcDate(order.created_at);
+    return order.status === "entregado" && createdAt != null && createdAt >= startOfDay;
+  });
   const deliveredToday = deliveredTodayOrders.length;
   const revenueToday = deliveredTodayOrders.reduce(
     (sum, order) => sum + Number(order.total),

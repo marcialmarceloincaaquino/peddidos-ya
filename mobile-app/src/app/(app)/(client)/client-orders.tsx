@@ -1,6 +1,7 @@
 import {
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TONE,
+  formatDateTime,
   formatMoney,
   type ApiOrder,
 } from '@pedidos-ya/shared';
@@ -102,7 +103,7 @@ export default function ClientOrdersScreen() {
                       {order.store_name ?? 'Comercio'}
                     </Text>
                     <Text className="mt-1 text-xs text-neutral-400">
-                      {new Date(order.created_at).toLocaleString('es-BO')} · {itemCount}{' '}
+                      {formatDateTime(order.created_at)} · {itemCount}{' '}
                       {itemCount === 1 ? 'artículo' : 'artículos'}
                     </Text>
                   </View>

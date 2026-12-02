@@ -4,6 +4,7 @@ import {
   ORDER_STATUS_TONE,
   canRoleCancel,
   findLallaguaZone,
+  formatDateTime,
   formatMoney,
   isFinalStatus,
   type OrderStatus,
@@ -146,7 +147,7 @@ export default function OrderDetailScreen() {
           <View className="flex-1 pr-3">
             <Text className="text-2xl font-bold text-neutral-900">#{order.code}</Text>
             <Text className="mt-1 text-sm text-neutral-500">
-              {new Date(order.created_at).toLocaleString('es-BO')}
+              {formatDateTime(order.created_at)}
             </Text>
           </View>
           <Badge

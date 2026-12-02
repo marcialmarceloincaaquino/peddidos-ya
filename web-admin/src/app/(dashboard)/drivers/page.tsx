@@ -1,5 +1,6 @@
 import {
   VEHICLE_TYPE_LABELS,
+  formatDateTime,
   type ApiDriverSummary,
 } from "@pedidos-ya/shared";
 import { redirect } from "next/navigation";
@@ -88,7 +89,7 @@ export default async function DriversPage() {
                       {driver.updated_at ? (
                         <span className="flex flex-col">
                           <span>
-                            {new Date(driver.updated_at).toLocaleString("es-BO", {
+                            {formatDateTime(driver.updated_at, {
                               day: "2-digit",
                               month: "short",
                               hour: "2-digit",

@@ -12,4 +12,5 @@ export * from './types/json';
 export * from './types/models';
 export * from './types/rest';
 
+export * from './utils/date';
 export * from './utils/money';

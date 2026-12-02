@@ -2,6 +2,7 @@ import {
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
+  formatDateTime,
   formatMoney,
   isOrderStatus,
   type ApiOrder,
@@ -144,7 +145,7 @@ export default async function OrdersPage({
                     {PAYMENT_METHOD_LABELS[order.payment_method]}
                   </td>
                   <td className="px-4 py-3 text-xs text-neutral-500">
-                    {new Date(order.created_at).toLocaleString("es-BO", {
+                    {formatDateTime(order.created_at, {
                       day: "2-digit",
                       month: "short",
                       hour: "2-digit",

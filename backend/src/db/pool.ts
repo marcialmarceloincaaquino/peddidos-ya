@@ -24,6 +24,9 @@ const useSsl = env.NODE_ENV === 'production' || !isLocalDatabase(env.DATABASE_UR
 
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
+  // Fuerza UTC en la sesión: `now()`, `timestamptz` y cualquier columna
+  // `timestamp` se leen/escriben como UTC, sin depender del TZ del servidor.
+  options: '-c timezone=UTC',
   max: 10,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 10_000,
