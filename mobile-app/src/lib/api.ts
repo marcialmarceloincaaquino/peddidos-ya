@@ -19,13 +19,23 @@ interface ApiErrorPayload {
   };
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+// Tope por defecto para no dejar ninguna petición colgada indefinidamente.
+const DEFAULT_TIMEOUT_MS = 15_000;
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+): Promise<T> {
   const apiBaseUrl = getApiBaseUrl();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
 
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
+      signal: controller.signal,
       headers: {
         Accept: 'application/json',
         ...(init.body ? { 'Content-Type': 'application/json' } : {}),
@@ -33,10 +43,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       },
     });
   } catch {
+    if (controller.signal.aborted) {
+      throw new ApiError(
+        0,
+        `El servidor tardó más de ${Math.round(timeoutMs / 1000)} s en responder (${apiBaseUrl}). Revisá tu conexión e intentá de nuevo.`,
+      );
+    }
+
     throw new ApiError(
       0,
-      `No se pudo conectar con el servidor (${apiBaseUrl}). ¿Está corriendo "npm run dev:backend"?`,
+      `No se pudo conectar con el servidor (${apiBaseUrl}). Revisá tu conexión a internet.`,
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const text = await response.text();
@@ -64,8 +83,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+  post: <T>(path: string, body: unknown, timeoutMs?: number) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
 };
