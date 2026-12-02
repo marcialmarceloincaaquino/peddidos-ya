@@ -90,6 +90,17 @@ export interface ApiDriverSummary {
   updated_at: string | null;
 }
 
+export interface ApiUpdateDriverLocationRequest {
+  latitude: number;
+  longitude: number;
+}
+
+export interface ApiDriverLocation {
+  latitude: number;
+  longitude: number;
+  recorded_at: string;
+}
+
 export interface ApiCreateOrderItem {
   product_id: string;
   quantity: number;

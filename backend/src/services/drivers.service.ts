@@ -43,6 +43,31 @@ interface DriverLocationRow {
   recorded_at: Date;
 }
 
+export async function updateDriverLocation(
+  driverId: string,
+  input: { latitude: number; longitude: number },
+): Promise<DriverLocation | null> {
+  const result = await query<DriverLocationRow>(
+    `update driver_profiles
+        set current_location = st_setsrid(st_makepoint($2, $1), 4326)::geography
+      where user_id = $3
+      returning
+        st_y(current_location::geometry) as latitude,
+        st_x(current_location::geometry) as longitude,
+        updated_at as recorded_at`,
+    [input.latitude, input.longitude, driverId],
+  );
+
+  const row = result.rows[0];
+  if (!row) return null;
+
+  return {
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    recorded_at: new Date(row.recorded_at).toISOString(),
+  };
+}
+
 export async function findDriverLocation(driverId: string): Promise<DriverLocation | null> {
   const result = await query<DriverLocationRow>(
     `select

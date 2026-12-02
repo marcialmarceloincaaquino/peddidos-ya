@@ -12,8 +12,9 @@ import {
   type PaymentMethod,
 } from '@pedidos-ya/shared';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import * as Location from 'expo-location';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { LocationPicker } from '@/components/maps/LocationPicker';
 import { Button } from '@/components/ui/Button';
@@ -40,10 +41,132 @@ export default function CartScreen() {
   const [reference, setReference] = useState('');
   const [zoneId, setZoneId] = useState<LallaguaZoneId>('centro');
   const [coords, setCoords] = useState<Coordinates>(LALLAGUA_ZONES[0].center);
+  const [mapCenter, setMapCenter] = useState<Coordinates>(LALLAGUA_ZONES[0].center);
+  const [gpsTracking, setGpsTracking] = useState(false);
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const watchToken = useRef(0);
+
   const selectedZone = LALLAGUA_ZONES.find((zone) => zone.id === zoneId) ?? LALLAGUA_ZONES[0];
+
+  /** Al entrar al carrito pedimos permiso y centramos el pin en el GPS real. */
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (cancelled) return;
+
+        if (status !== 'granted') {
+          setGpsError('Permiso de ubicación denegado. Podés arrastrar el pin manualmente.');
+          return;
+        }
+
+        const position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.High,
+        });
+        if (cancelled) return;
+
+        const next = {
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
+        };
+        setCoords(next);
+        setMapCenter(next);
+      } catch (cause) {
+        if (!cancelled) {
+          setGpsError(
+            cause instanceof Error ? cause.message : 'No pudimos obtener tu ubicación GPS.',
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Cortamos el watch al desmontar la pantalla. */
+  useEffect(
+    () => () => {
+      locationSubscription.current?.remove();
+      locationSubscription.current = null;
+    },
+    [],
+  );
+
+  const stopGpsTracking = () => {
+    watchToken.current += 1;
+    locationSubscription.current?.remove();
+    locationSubscription.current = null;
+    setGpsTracking(false);
+  };
+
+  const startGpsTracking = async () => {
+    setGpsError(null);
+    setGpsLocating(true);
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setGpsError('Necesitamos permiso de ubicación para usar tu GPS en tiempo real.');
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      const next = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+      setCoords(next);
+      setMapCenter(next);
+
+      const token = watchToken.current + 1;
+      watchToken.current = token;
+
+      const subscription = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, distanceInterval: 5 },
+        (update) => {
+          const live = {
+            latitude: update.coords.latitude,
+            longitude: update.coords.longitude,
+          };
+          setCoords(live);
+          setMapCenter(live);
+        },
+        (reason) => setGpsError(reason),
+      );
+
+      // Si el usuario detuvo el seguimiento mientras se creaba la suscripción.
+      if (watchToken.current !== token) {
+        subscription.remove();
+        return;
+      }
+
+      locationSubscription.current?.remove();
+      locationSubscription.current = subscription;
+      setGpsTracking(true);
+    } catch (cause) {
+      setGpsError(cause instanceof Error ? cause.message : 'No se pudo iniciar el GPS.');
+    } finally {
+      setGpsLocating(false);
+    }
+  };
+
+  /** Fijar el pin a mano (zona o mapa) desactiva el seguimiento en vivo. */
+  const applyManualCoords = (next: Coordinates) => {
+    if (gpsTracking) stopGpsTracking();
+    setCoords(next);
+    setMapCenter(next);
+  };
 
   const subtotal = cartSubtotal(items);
   const deliveryFee = merchant?.delivery_fee ?? 0;
@@ -235,7 +358,7 @@ export default function CartScreen() {
                   key={zone.id}
                   onPress={() => {
                     setZoneId(zone.id);
-                    setCoords(zone.center);
+                    applyManualCoords(zone.center);
                   }}
                   className={`rounded-full border px-3 py-2 ${
                     active
@@ -265,10 +388,52 @@ export default function CartScreen() {
             En Llallagua una buena referencia ayuda a que el repartidor llegue más rápido.
           </Text>
 
+          <Pressable
+            disabled={gpsLocating}
+            onPress={() => {
+              if (gpsTracking) {
+                stopGpsTracking();
+              } else {
+                void startGpsTracking();
+              }
+            }}
+            className={`mb-3 flex-row items-center justify-center rounded-2xl border px-4 py-3 ${
+              gpsTracking
+                ? 'border-emerald-500 bg-emerald-50'
+                : 'border-brand-500 bg-brand-500'
+            }`}
+          >
+            {gpsLocating ? (
+              <ActivityIndicator size="small" color={gpsTracking ? '#059669' : '#ffffff'} />
+            ) : (
+              <Text
+                className={`text-center text-sm font-semibold ${
+                  gpsTracking ? 'text-emerald-700' : 'text-white'
+                }`}
+              >
+                {gpsTracking
+                  ? '⏹ Detener GPS y mover el pin manualmente'
+                  : '📍 Usar mi ubicación GPS en tiempo real'}
+              </Text>
+            )}
+          </Pressable>
+
+          {gpsTracking ? (
+            <View className="mb-3 flex-row items-center">
+              <View className="mr-2 h-2 w-2 rounded-full bg-emerald-500" />
+              <Text className="text-xs text-emerald-700">
+                GPS activo: el pin y las coordenadas se actualizan al moverte.
+              </Text>
+            </View>
+          ) : null}
+          {gpsError ? (
+            <Text className="mb-3 text-xs text-amber-700">{gpsError}</Text>
+          ) : null}
+
           <LocationPicker
             value={coords}
-            onChange={setCoords}
-            center={selectedZone.center}
+            onChange={applyManualCoords}
+            center={mapCenter}
             height={240}
           />
           <Text className="mt-2 text-xs text-neutral-500">

@@ -5,9 +5,11 @@ import {
   findLallaguaZone,
   formatMoney,
   type ApiOrder,
+  type Coordinates,
 } from '@pedidos-ya/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import * as Location from 'expo-location';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { OrderMap, type MapPoint } from '@/components/maps/OrderMap';
@@ -16,8 +18,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Screen } from '@/components/ui/Screen';
+import { updateDriverLocation } from '@/services/api/drivers';
 import { fetchOrders, updateOrderStatus } from '@/services/api/orders';
 import { useAuthStore } from '@/stores/authStore';
+
+const LOCATION_PUBLISH_INTERVAL_MS = 10_000;
 
 export default function DriverActiveScreen() {
   const profile = useAuthStore((state) => state.profile);
@@ -26,6 +31,91 @@ export default function DriverActiveScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deliveringId, setDeliveringId] = useState<string | null>(null);
+  const [driverCoords, setDriverCoords] = useState<Coordinates | null>(null);
+  const [locationStatus, setLocationStatus] = useState<string | null>(null);
+  const lastPublishedAt = useRef(0);
+
+  /** Publica la posición del repartidor para el seguimiento en vivo del cliente. */
+  const publishLocation = useCallback(
+    (next: Coordinates) => {
+      if (!profile) return;
+
+      const now = Date.now();
+      if (now - lastPublishedAt.current < LOCATION_PUBLISH_INTERVAL_MS) return;
+      lastPublishedAt.current = now;
+
+      void updateDriverLocation(profile.id, next).catch(() => {
+        // Una posición perdida no debe interrumpir la entrega en curso.
+      });
+    },
+    [profile],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      let subscription: Location.LocationSubscription | null = null;
+
+      void (async () => {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (cancelled) return;
+
+          if (status !== 'granted') {
+            setLocationStatus(
+              'Sin permiso de ubicación: el cliente no verá tu posición en vivo.',
+            );
+            return;
+          }
+
+          const position = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+          if (cancelled) return;
+
+          const initial = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          };
+          setDriverCoords(initial);
+          publishLocation(initial);
+          setLocationStatus('Compartiendo tu ubicación en tiempo real.');
+
+          subscription = await Location.watchPositionAsync(
+            { accuracy: Location.Accuracy.High, distanceInterval: 5 },
+            (update) => {
+              const next = {
+                latitude: update.coords.latitude,
+                longitude: update.coords.longitude,
+              };
+              setDriverCoords(next);
+              publishLocation(next);
+            },
+            () =>
+              setLocationStatus(
+                'El GPS reportó un error. Salí y volvé a entrar para reintentar.',
+              ),
+          );
+
+          if (cancelled) {
+            subscription.remove();
+            subscription = null;
+          }
+        } catch (cause) {
+          if (!cancelled) {
+            setLocationStatus(
+              cause instanceof Error ? cause.message : 'No se pudo activar el GPS.',
+            );
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+        subscription?.remove();
+      };
+    }, [publishLocation]),
+  );
 
   const refresh = useCallback(async () => {
     if (!profile) return;
@@ -70,6 +160,9 @@ export default function DriverActiveScreen() {
         <Text className="mt-1 text-sm text-neutral-500">
           Los pedidos que tomaste y todavía no entregaste.
         </Text>
+        {locationStatus ? (
+          <Text className="mt-2 text-xs text-neutral-500">{locationStatus}</Text>
+        ) : null}
 
         {loading ? (
           <View className="items-center py-16">
@@ -105,6 +198,14 @@ export default function DriverActiveScreen() {
               title: 'Cliente',
               color: '#16a34a',
             });
+            if (driverCoords) {
+              points.push({
+                latitude: driverCoords.latitude,
+                longitude: driverCoords.longitude,
+                title: 'Tu ubicación',
+                color: '#ea580c',
+              });
+            }
 
             return (
               <Card key={order.id} className="mb-3">
