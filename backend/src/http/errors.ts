@@ -40,6 +40,11 @@ export function errorHandler(
   _next: NextFunction,
 ): void {
   if (error instanceof HttpError) {
+    console.error(`[backend] Error de validación/negocio (${error.statusCode}):`, {
+      message: error.message,
+      details: error.details,
+    });
+
     res.status(error.statusCode).json({
       error: { message: error.message, details: error.details },
     });
@@ -47,6 +52,8 @@ export function errorHandler(
   }
 
   if (error instanceof ZodError) {
+    console.error('[backend] Error de validación (400):', error.flatten());
+
     res.status(400).json({
       error: {
         message: 'Datos inválidos.',

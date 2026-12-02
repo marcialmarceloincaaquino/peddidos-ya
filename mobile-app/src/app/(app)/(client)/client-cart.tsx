@@ -14,7 +14,7 @@ import {
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 
 import { LocationPicker } from '@/components/maps/LocationPicker';
 import { Button } from '@/components/ui/Button';
@@ -33,7 +33,7 @@ export default function CartScreen() {
   const increment = useCartStore((state) => state.increment);
   const decrement = useCartStore((state) => state.decrement);
   const remove = useCartStore((state) => state.remove);
-  const clear = useCartStore((state) => state.clear);
+  const clearCart = useCartStore((state) => state.clear);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [cashInput, setCashInput] = useState('');
@@ -212,10 +212,20 @@ export default function CartScreen() {
         longitude: coords.longitude,
       });
 
-      clear();
-      router.replace('/client-orders');
+      // Vaciamos el carrito en cuanto el servidor confirma la creación (200/201).
+      clearCart();
+
+      // `refresh` fuerza a la pestaña de pedidos a volver a consultar el API.
+      router.replace({
+        pathname: '/client-orders',
+        params: { refresh: Date.now().toString() },
+      });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo crear el pedido.');
+      const message = cause instanceof Error ? cause.message : 'No se pudo crear el pedido.';
+
+      console.error('[cart] Error al confirmar pedido:', cause);
+      setError(message);
+      Alert.alert('Error al pedir', message);
     } finally {
       setSubmitting(false);
     }

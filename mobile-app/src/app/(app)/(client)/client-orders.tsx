@@ -4,7 +4,7 @@ import {
   formatMoney,
   type ApiOrder,
 } from '@pedidos-ya/shared';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
@@ -17,6 +17,9 @@ import { useAuthStore } from '@/stores/authStore';
 
 export default function ClientOrdersScreen() {
   const profile = useAuthStore((state) => state.profile);
+  // El carrito navega con `refresh=<timestamp>` para forzar una recarga tras
+  // confirmar un pedido, incluso si la pantalla ya estaba montada.
+  const { refresh: refreshParam } = useLocalSearchParams<{ refresh?: string }>();
   const [orders, setOrders] = useState<ApiOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +41,7 @@ export default function ClientOrdersScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
-    }, [refresh]),
+    }, [refresh, refreshParam]),
   );
 
   const simulateMerchantReady = async (order: ApiOrder) => {

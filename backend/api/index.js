@@ -50722,12 +50722,17 @@ function notFoundHandler(_req, res) {
 }
 function errorHandler(error62, _req, res, _next) {
   if (error62 instanceof HttpError) {
+    console.error(`[backend] Error de validaci\xF3n/negocio (${error62.statusCode}):`, {
+      message: error62.message,
+      details: error62.details
+    });
     res.status(error62.statusCode).json({
       error: { message: error62.message, details: error62.details }
     });
     return;
   }
   if (error62 instanceof ZodError) {
+    console.error("[backend] Error de validaci\xF3n (400):", error62.flatten());
     res.status(400).json({
       error: {
         message: "Datos inv\xE1lidos.",
@@ -50814,6 +50819,25 @@ async function listDrivers() {
     updated_at: row.updated_at ? new Date(row.updated_at).toISOString() : null
   }));
 }
+async function updateDriverLocation(driverId, input2) {
+  const result = await query(
+    `update driver_profiles
+        set current_location = st_setsrid(st_makepoint($2, $1), 4326)::geography
+      where user_id = $3
+      returning
+        st_y(current_location::geometry) as latitude,
+        st_x(current_location::geometry) as longitude,
+        updated_at as recorded_at`,
+    [input2.latitude, input2.longitude, driverId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    recorded_at: new Date(row.recorded_at).toISOString()
+  };
+}
 async function findDriverLocation(driverId) {
   const result = await query(
     `select
@@ -50835,6 +50859,11 @@ async function findDriverLocation(driverId) {
 }
 
 // src/routes/drivers.routes.ts
+var driverIdSchema = external_exports.string().uuid("El id del repartidor debe ser un UUID.");
+var updateLocationSchema = external_exports.object({
+  latitude: external_exports.number().min(-90).max(90),
+  longitude: external_exports.number().min(-180).max(180)
+});
 var driversRouter = (0, import_express2.Router)();
 driversRouter.get(
   "/",
@@ -50853,6 +50882,41 @@ driversRouter.get(
     res.json(location);
   })
 );
+driversRouter.patch(
+  "/:id/location",
+  asyncHandler(async (req, res) => {
+    const id = driverIdSchema.safeParse(req.params.id);
+    if (!id.success) throw badRequest("Id de repartidor inv\xE1lido.");
+    const input2 = parseBody(updateLocationSchema, req.body);
+    const location = await updateDriverLocation(id.data, input2);
+    if (!location) throw notFound("El perfil del repartidor no existe.");
+    res.json(location);
+  })
+);
+
+// ../packages/shared/src/domain/geo.ts
+var EARTH_RADIUS_METERS = 63710088e-1;
+var toRadians = (degrees) => degrees * Math.PI / 180;
+function haversineDistanceMeters(a, b) {
+  const lat1 = toRadians(a.latitude);
+  const lat2 = toRadians(b.latitude);
+  const deltaLat = toRadians(b.latitude - a.latitude);
+  const deltaLng = toRadians(b.longitude - a.longitude);
+  const h = Math.sin(deltaLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function formatDistance(meters) {
+  if (!Number.isFinite(meters) || meters < 0) return "\u2014";
+  if (meters < 1e3) return `${Math.round(meters)} m`;
+  const km = meters / 1e3;
+  return `${km.toFixed(km < 10 ? 1 : 0).replace(".", ",")} km`;
+}
+
+// ../packages/shared/src/domain/lallagua.ts
+var LALLAGUA_CENTER = {
+  latitude: -18.4233,
+  longitude: -66.5856
+};
 
 // ../packages/shared/src/domain/order-status.ts
 var ORDER_STATUSES = [
@@ -50891,6 +50955,7 @@ function roundMoney(value) {
 }
 
 // src/services/orders.service.ts
+var MAX_DELIVERY_RADIUS_METERS = 5e5;
 var ORDER_SELECT = `
   select
     o.id,
@@ -50987,6 +51052,23 @@ async function createOrder(input2) {
   const client = await pool.connect();
   try {
     await client.query("begin");
+    const distanceMeters = haversineDistanceMeters(LALLAGUA_CENTER, {
+      latitude: input2.latitude,
+      longitude: input2.longitude
+    });
+    if (distanceMeters > MAX_DELIVERY_RADIUS_METERS) {
+      const message = `La direcci\xF3n est\xE1 fuera del \xE1rea de cobertura de Llallagua (distancia: ${formatDistance(distanceMeters)}, m\xE1ximo: ${formatDistance(MAX_DELIVERY_RADIUS_METERS)}).`;
+      console.error("[orders] Validaci\xF3n de cobertura rechazada:", {
+        message,
+        latitude: input2.latitude,
+        longitude: input2.longitude,
+        distanceMeters,
+        maxRadiusMeters: MAX_DELIVERY_RADIUS_METERS,
+        customerId: input2.customer_id,
+        storeId: input2.store_id
+      });
+      throw badRequest(message);
+    }
     const storeResult = await client.query(
       `select id, is_open, delivery_fee::float8 as delivery_fee from stores where id = $1 for share`,
       [input2.store_id]
@@ -51075,6 +51157,14 @@ async function createOrder(input2) {
     if (!created) throw new Error("El pedido se cre\xF3 pero no se pudo recuperar.");
     return created;
   } catch (error62) {
+    console.error("[orders] Error al crear el pedido:", {
+      error: error62 instanceof Error ? error62.message : error62,
+      stack: error62 instanceof Error ? error62.stack : void 0,
+      customerId: input2.customer_id,
+      storeId: input2.store_id,
+      latitude: input2.latitude,
+      longitude: input2.longitude
+    });
     await client.query("rollback").catch(() => void 0);
     throw error62;
   } finally {
@@ -51194,9 +51284,17 @@ ordersRouter.get(
 ordersRouter.post(
   "/",
   asyncHandler(async (req, res) => {
-    const input2 = parseBody(createOrderSchema, req.body);
-    const order = await createOrder(input2);
-    res.status(201).json(order);
+    try {
+      const input2 = parseBody(createOrderSchema, req.body);
+      const order = await createOrder(input2);
+      res.status(201).json(order);
+    } catch (error62) {
+      console.error("[orders] POST /api/orders fall\xF3:", {
+        body: req.body,
+        error: error62 instanceof Error ? error62.message : error62
+      });
+      throw error62;
+    }
   })
 );
 ordersRouter.patch(

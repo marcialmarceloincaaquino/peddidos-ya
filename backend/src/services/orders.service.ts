@@ -1,4 +1,9 @@
-import { canTransition } from '@pedidos-ya/shared';
+import {
+  LALLAGUA_CENTER,
+  canTransition,
+  formatDistance,
+  haversineDistanceMeters,
+} from '@pedidos-ya/shared';
 import type {
   ApiCreateOrderRequest,
   ApiOrder,
@@ -10,6 +15,13 @@ import type {
 import { pool, query } from '../db/pool';
 import { badRequest, conflict, notFound } from '../http/errors';
 import { roundMoney } from '../utils/money';
+
+/**
+ * Radio máximo de cobertura desde el centro de Llallagua.
+ * Temporalmente ampliado a 500 km para pruebas con coordenadas GPS lejanas.
+ * Volver al valor real (p. ej. 50 km) cuando termine la fase de pruebas.
+ */
+const MAX_DELIVERY_RADIUS_METERS = 500_000;
 
 interface OrderListFilters {
   status?: OrderStatus[];
@@ -159,6 +171,30 @@ export async function createOrder(input: ApiCreateOrderRequest): Promise<ApiOrde
   try {
     await client.query('begin');
 
+    const distanceMeters = haversineDistanceMeters(LALLAGUA_CENTER, {
+      latitude: input.latitude,
+      longitude: input.longitude,
+    });
+
+    if (distanceMeters > MAX_DELIVERY_RADIUS_METERS) {
+      const message =
+        `La dirección está fuera del área de cobertura de Llallagua ` +
+        `(distancia: ${formatDistance(distanceMeters)}, máximo: ` +
+        `${formatDistance(MAX_DELIVERY_RADIUS_METERS)}).`;
+
+      console.error('[orders] Validación de cobertura rechazada:', {
+        message,
+        latitude: input.latitude,
+        longitude: input.longitude,
+        distanceMeters,
+        maxRadiusMeters: MAX_DELIVERY_RADIUS_METERS,
+        customerId: input.customer_id,
+        storeId: input.store_id,
+      });
+
+      throw badRequest(message);
+    }
+
     const storeResult = await client.query<{
       id: string;
       is_open: boolean;
@@ -264,6 +300,15 @@ export async function createOrder(input: ApiCreateOrderRequest): Promise<ApiOrde
     if (!created) throw new Error('El pedido se creó pero no se pudo recuperar.');
     return created;
   } catch (error) {
+    console.error('[orders] Error al crear el pedido:', {
+      error: error instanceof Error ? error.message : error,
+      stack: error instanceof Error ? error.stack : undefined,
+      customerId: input.customer_id,
+      storeId: input.store_id,
+      latitude: input.latitude,
+      longitude: input.longitude,
+    });
+
     await client.query('rollback').catch(() => undefined);
     throw error;
   } finally {

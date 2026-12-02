@@ -104,9 +104,17 @@ ordersRouter.get(
 ordersRouter.post(
   '/',
   asyncHandler(async (req, res) => {
-    const input = parseBody(createOrderSchema, req.body);
-    const order = await createOrder(input);
-    res.status(201).json(order);
+    try {
+      const input = parseBody(createOrderSchema, req.body);
+      const order = await createOrder(input);
+      res.status(201).json(order);
+    } catch (error) {
+      console.error('[orders] POST /api/orders falló:', {
+        body: req.body,
+        error: error instanceof Error ? error.message : error,
+      });
+      throw error;
+    }
   }),
 );
 
