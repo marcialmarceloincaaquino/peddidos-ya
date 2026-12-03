@@ -1,4 +1,4 @@
-export const APP_NAME = 'Pedidos Ya';
+export const APP_NAME = 'Peddidos Llallagua - Norte Potosí';
 export const APP_SCHEME = 'pedidosya';
 
 export const DEFAULT_CURRENCY = 'BOB';

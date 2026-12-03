@@ -16,7 +16,7 @@ export default async function LoginPage({
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-brand-600">
-            Pedidos Ya
+            Peddidos Llallagua - Norte Potosí
           </p>
           <h1 className="mt-2 text-3xl font-bold text-neutral-900">Panel de gestión</h1>
           <p className="mt-2 text-sm text-neutral-500">

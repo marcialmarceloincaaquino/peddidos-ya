@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Pedidos Ya · Panel",
-  description: "Panel de comercios y administración de Pedidos Ya",
+  title: "Peddidos Llallagua - Norte Potosí | Panel de gestión",
+  description: "Panel de comercios y administración de Peddidos Llallagua - Norte Potosí",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

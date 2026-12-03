@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Pedidos Ya Llallagua",
+    "name": "Peddidos Llallagua - Norte Potosí",
     "slug": "pedidos-ya-llallagua",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -44,7 +44,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Pedidos Ya usa tu ubicación para mostrar comercios cercanos y seguir el pedido en vivo."
+          "locationWhenInUsePermission": "Peddidos Llallagua - Norte Potosí usa tu ubicación para mostrar comercios cercanos y seguir el pedido en vivo."
         }
       ],
       [

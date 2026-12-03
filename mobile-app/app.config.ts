@@ -12,7 +12,7 @@ const googleMapsApiKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? 
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: config.name ?? 'Pedidos Ya Llallagua',
+  name: config.name ?? 'Peddidos Llallagua - Norte Potosí',
   slug: config.slug ?? 'pedidos-ya-llallagua',
   ios: googleMapsApiKey
     ? {
