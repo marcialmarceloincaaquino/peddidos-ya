@@ -35,7 +35,7 @@ export default function LoginScreen() {
   return (
     <Screen scroll>
       <View className="px-6 pt-12">
-        <Text className="text-3xl font-bold text-neutral-900">Peddidos Llallagua - Norte Potosí</Text>
+        <Text className="text-3xl font-bold text-neutral-900">Pedidos Llallagua - Norte Potosí</Text>
         <Text className="mt-2 text-base text-neutral-500">
           Pedí a domicilio en Llallagua.
         </Text>

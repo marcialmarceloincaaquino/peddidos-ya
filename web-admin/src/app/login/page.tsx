@@ -12,30 +12,32 @@ export default async function LoginPage({
     params.error === "sin-acceso" ? "Tu cuenta no tiene acceso a este panel." : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
+      <div
+        aria-hidden
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+        style={{ backgroundImage: "url('/fondo-llallagua.jpeg')" }}
+      />
+      <div aria-hidden className="absolute inset-0 bg-black/55 backdrop-blur-xs" />
+
+      <div className="relative z-10 w-full max-w-md">
         <div className="mb-8 text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-brand-600">
-            Peddidos Llallagua - Norte Potosí
+          <p className="text-sm font-semibold uppercase tracking-widest text-brand-200">
+            Pedidos Llallagua - Norte Potosí
           </p>
-          <h1 className="mt-2 text-3xl font-bold text-neutral-900">Panel de gestión</h1>
-          <p className="mt-2 text-sm text-neutral-500">
+          <h1 className="mt-2 text-3xl font-bold text-white drop-shadow-lg">Panel de gestión</h1>
+          <p className="mt-2 text-sm text-neutral-200 drop-shadow">
             Ingresá con tu cuenta de comercio o administrador.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+        <div className="rounded-2xl border border-white/40 bg-white/95 p-6 shadow-2xl backdrop-blur-md">
           <LoginForm initialError={initialError} />
         </div>
 
-        <p className="mt-6 text-center text-xs text-neutral-500">
-          Demo: comercio@demo.local · contraseña{" "}
-          <span className="font-mono font-semibold">demo1234</span>
-        </p>
-
-        <p className="mt-2 text-center text-xs text-neutral-400">
+        <p className="mt-6 text-center text-xs text-neutral-200">
           Los clientes y repartidores usan la{" "}
-          <Link href="/" className="text-brand-600">
+          <Link href="/" className="text-brand-200 underline-offset-2 hover:underline">
             app móvil
           </Link>
           .

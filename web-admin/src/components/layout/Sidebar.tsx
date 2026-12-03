@@ -52,7 +52,7 @@ export function Sidebar({ role }: { role: UserRole }) {
     <>
       <aside className="hidden w-64 shrink-0 border-r border-neutral-200 bg-white p-5 md:flex md:flex-col">
         <div className="mb-8 px-2">
-          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Peddidos Llallagua - Norte Potosí</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Pedidos Llallagua - Norte Potosí</p>
           <p className="mt-1 text-sm font-semibold text-neutral-900">
             {role === "admin" ? "Administración" : "Mi comercio"}
           </p>
